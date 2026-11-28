@@ -1,5 +1,6 @@
 # Album Representation & Evaluation
 
+
 ## 1. Reproduce the results
 
 ### Prerequisites
@@ -19,7 +20,7 @@ Unix shell.
 
 | # | Command | What it does | Expected result |
 |---|---|---|---|
-| 1 | `python scripts/adapt_embeddings.py` | Converts B's raw embeddings into contract form (see §3.1) | 22514 retained tracks, 14 failed, 4 albums drop below 3 tracks |
+| 1 | `python scripts/adapt_embeddings.py` | Converts raw embeddings into contract form (see §3.1) | 22514 retained tracks, 14 failed, 4 albums drop below 3 tracks |
 | 2 | `python -m album_similarity.data --config configs/data.yaml` | metadata tables | `data/prepared/albums.csv` with about 3397 rows |
 | 3 | `python -m album_similarity.representation --config configs/representation.yaml` | Album vectors, diversity, sampling plan | 3393 eligible albums, 4 excluded, 206,973 sampling rows. Takes about 10 s |
 | 4 | `python -m album_similarity.evaluation --config configs/evaluation.yaml` | All experiments, statistics, figures | 413,946 stability rows. Takes about 5 min |
@@ -107,9 +108,11 @@ order, sampling, medoid tie-breaks, and ranking tie-breaks.
 
 ### 3.3 Sampling and seeds
 
-- `one` → 1 track, `three` → 3 tracks, `half` → ceil(n/2) tracks, `full` → every track.
-  Albums need at least 3 valid tracks (`min_tracks: 3`), so every setting is available
-  for every eligible album.
+- `one` → 1 track, `three` → 3 tracks, `five` → 5 tracks, `half` → ceil(n/2) tracks,
+  `full` → every track. Albums need at least 3 valid tracks (`min_tracks: 3`), so every
+  setting except `five` is available for every eligible album. `five` needs 5 tracks
+  and raises `ValueError` otherwise. It was added for the UI; the experiments still use
+  one / three / half / full, so the RQ1/RQ2 results are unchanged.
 - Each plan row's seed is `derive_sampling_seed(seed, album_id, setting, repeat_id)`, a
   SHA-256 digest of those four values. It does not use Python's `hash()`, which is
   randomized per process.
@@ -138,7 +141,7 @@ which run audio-only.
 
 ---
 
-## 4. Making `retrieve()` work with the experiments
+## 4. For Person D: making `retrieve()` work with the experiments
 
 Evaluation already calls retrieval through the shared interface. Until
 `retrieval.retrieve` is implemented, `retrieval_backend: auto` falls back to an
@@ -277,10 +280,18 @@ This opens the Streamlit app in a browser (normally at http://localhost:8501). I
 the representation outputs (steps 1–3). The "Experiment results" tab also needs step 4,
 or the committed `outputs/experiments/` files.
 
-- **Find similar albums:** pick an album (type to search, or use "Random album"),
-  choose how much of it to use, the seed, mean or medoid, and whether to hide albums by
-  the same artist. The page shows the tracks actually used, the album's diversity
-  compared with all other albums, and the Top-5 table.
+- **Look:** light theme only, white / black / green, JetBrains Mono, from
+  `.streamlit/config.toml`. Its `toolbarMode = "minimal"` removes the app menu, which
+  is where Streamlit's light/dark switch lives. The launcher starts Streamlit from the
+  repository root so it finds that file. The font loads from Google Fonts; offline, it
+  falls back to Courier Prime (if installed) or the system monospace font.
+- **Search:** one search box near the top of the page. Typing matches album titles
+  *and* genre names. Genre tags above it narrow the list. A parent genre such as Rock
+  also matches its subgenres (Punk, Hardcore, ...), and several tags match albums with
+  any of them. "random" picks an album from the current list.
+- **How many tracks should be used?** 1, 3, 5, half of the album, or the full album.
+  "5 tracks" is offered only for albums with at least 5 tracks (2246 of 3393). The seed,
+  mean/medoid, genre weight, and same-artist toggle are under "more options".
 - **Experiment results:** RQ1/RQ2 tables and figures, read from `outputs/experiments/`.
   Nothing is recomputed.
 - **Before D's retrieval exists:** the UI uses the same `auto` backend choice as
@@ -306,6 +317,8 @@ or the committed `outputs/experiments/` files.
 | `album_similarity/baseline.py` | new; temporary audio-only retrieval |
 | `album_similarity/ui.py` | implemented (Streamlit) |
 | `configs/ui.yaml` | `retrieval_backend`, `paths.retrieval_config` |
+| `.streamlit/config.toml` | new; UI theme (light only, colours, font) |
+| `album_similarity/contracts.py` | `five` added to `TrackSetting` (additive; see §3.3) |
 | `tests/test_ui.py` | new; runs the page against a recording stand-in for Streamlit |
 | `configs/representation.yaml` | `min_tracks: 3`, `paths.genre_index` |
 | `configs/evaluation.yaml` | `retrieval_backend`, `max_query_albums`, `paths.retrieval_config` |

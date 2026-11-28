@@ -22,6 +22,8 @@ def response(ids, selected=("1",)):
                  for i, a in enumerate(ids)])
 
 
+# --- metrics ------------------------------------------------------------------------
+
 def test_stability_overlap_and_cosine():
     out = ev.compute_stability(response(["1", "2", "3", "4", "5"]), response(["5", "4", "9", "8", "1"]),
                                np.array([1.0, 0.0]), np.array([1.0, 1.0]))
@@ -65,6 +67,8 @@ def test_query_subset_is_deterministic_and_sized():
     assert len(first) == 10 and first == sorted(first, key=int)
     assert ev.select_query_albums(ids, {"seed": 42, "max_query_albums": None}) == ids
 
+
+# --- synthetic catalogue ------------------------------------------------------------
 
 def catalogue(n_albums=12, tracks_per_album=6, spread=None, seed=0):
     """Artifacts dict in baseline format. Albums sit around random centres; album i's
@@ -122,6 +126,8 @@ def fake_full_backend(empty_for=()):
     return ev.Backend("fake_full", retrieve, baseline.build_query_representation, True)
 
 
+# --- stability ----------------------------------------------------------------------
+
 def test_stability_rows_cover_the_plan_and_full_is_perfect():
     art = catalogue()
     rows, skipped = ev.run_stability_experiment(config(), art)
@@ -157,6 +163,8 @@ def test_stability_skips_when_fewer_than_five_candidates():
     assert rows == [] and skipped
     assert all("need 5" in s["reason"] for s in skipped)
 
+
+# --- diversity analysis -------------------------------------------------------------
 
 def synthetic_rows():
     """Overlap falls as diversity rises; album 1 has many repeats but must count once."""
@@ -223,6 +231,8 @@ def test_summary_std_empty_for_single_album():
     assert all(s["std"] is None for s in ev.summarize_results({"stability": rows}))
 
 
+# --- weight and surprise ------------------------------------------------------------
+
 def test_weight_and_surprise_are_skipped_under_baseline():
     results = ev.run_experiments(config(), catalogue())
     assert results["weight_sensitivity"] == [] and results["surprise_comparison"] == []
@@ -258,6 +268,8 @@ def test_plots_render_for_every_experiment(tmp_path):
                      "surprise_comparison.png", "weight_sensitivity.png"]
     assert all(p.stat().st_size > 5000 for p in paths)
 
+
+# --- end to end ---------------------------------------------------------------------
 
 def write_project(root, n_albums=12, tracks_per_album=6):
     art = catalogue(n_albums, tracks_per_album)
@@ -336,3 +348,15 @@ def test_shared_backend_requested_but_missing_raises(tmp_path):
     write_project(tmp_path)
     with pytest.raises(NotImplementedError):
         ev.run_pipeline(eval_config(retrieval_backend="shared"), tmp_path)
+
+
+def test_diversity_groups_plot_places_points_on_their_own_ticks(tmp_path, monkeypatch):
+    """Settings not run (e.g. five) must not shift points off their x-axis labels."""
+    import matplotlib.axes
+    plotted = []
+    original = matplotlib.axes.Axes.plot
+    monkeypatch.setattr(matplotlib.axes.Axes, "plot",
+                        lambda self, xs, *a, **k: plotted.append(list(xs)) or original(self, xs, *a, **k))
+    results = ev.run_experiments(config(), catalogue())
+    ev.plot_diversity(results["stability"], results["analysis"]["diversity"], tmp_path)
+    assert plotted and all(xs == [0, 1, 2] for xs in plotted)   # one, three, half

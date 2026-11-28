@@ -12,7 +12,7 @@ from album_similarity.representation import _sort_id, build_sampling_plan
 from album_similarity.utils import load_config, run_module, write_table
 
 TOP_K = 5
-SETTING_ORDER = ("one", "three", "half", "full")
+SETTING_ORDER = ("one", "three", "five", "half", "full")
 SURPRISE_STRATEGIES = ("surprise_a", "surprise_b")
 EXPERIMENTS = ("stability", "diversity", "weight_sensitivity", "surprise_comparison")
 
@@ -36,6 +36,8 @@ def shared_backend():
     from album_similarity import retrieval
     return Backend("shared_retrieval", retrieval.retrieve, retrieval.build_query_representation, True)
 
+
+# --- metrics ------------------------------------------------------------------------
 
 def compute_stability(partial_response, full_response, partial_vector, full_vector):
     """Return top5_overlap and embedding_cosine; raise ValueError for fewer than five
@@ -93,6 +95,8 @@ def compute_ranking_consistency(partial_ids, full_ids):
     d_squared = sum((rank - full_order[album]) ** 2 for rank, album in enumerate(shared))
     return 1.0 - 6.0 * d_squared / (n * (n * n - 1))
 
+
+# --- experiments --------------------------------------------------------------------
 
 def select_query_albums(album_ids, config):
     """All albums, or a deterministic hash-ranked subset of max_query_albums."""
@@ -360,7 +364,7 @@ def run_weight_experiment(config, artifacts, backend=None, retrieval_config=None
     backend = backend or baseline_backend()
     if not backend.supports_genre_and_surprise:
         return [], [{"experiment": "weight_sensitivity",
-                     "reason": f"{backend.name} has no genre fusion; run with retrieve()"}]
+                     "reason": f"{backend.name} has no genre fusion; run with Person D's retrieve()"}]
     weights = sorted(float(w) for w in config["genre_weights"])
     if any(not 0.0 <= w <= 1.0 for w in weights) or len(set(weights)) != len(weights):
         raise ValueError("genre_weights must be distinct values in [0, 1]")
@@ -403,7 +407,7 @@ def run_surprise_experiment(config, artifacts, backend=None, retrieval_config=No
     backend = backend or baseline_backend()
     if not backend.supports_genre_and_surprise:
         return [], [{"experiment": "surprise_comparison",
-                     "reason": f"{backend.name} has no Surprise strategies; run with retrieve()"}]
+                     "reason": f"{backend.name} has no Surprise strategies; run with Person D's retrieve()"}]
     aggregation = config["aggregations"][0]
     genre_weight = float((retrieval_config or {}).get("genre_weight", 0.5))
     rows = []
@@ -423,6 +427,8 @@ def run_surprise_experiment(config, artifacts, backend=None, retrieval_config=No
             })
     return rows, []
 
+
+# --- summary ------------------------------------------------------------------------
 
 def _summarize(rows, experiment, group_of, metrics):
     groups = {}
@@ -466,6 +472,10 @@ def summarize_results(experiment_results):
                       "genre_score", "surprise_score"))
     )
 
+
+# --- plots --------------------------------------------------------------------------
+# Reference palette (dataviz skill): categorical slots 1-3 validate for all pairs, so
+# they are safe in scatter plots too; diversity tertiles use the sequential blue ramp.
 
 SERIES = {"mean": "#257de0", "medoid": "#f47230", "surprise_a": "#257de0", "surprise_b": "#f47230"}
 TERTILE = {"low": "#9dc8f7", "mid": "#338ced", "high": "#0f4a96"}
@@ -607,7 +617,7 @@ def plot_diversity(stability_rows, analysis, output_dir):
                       if g["aggregation"] == aggregation and g["diversity_group"] == group
                       and g["mean_top5_overlap"] is not None]
             points.sort(key=lambda g: SETTING_ORDER.index(g["track_setting"]))
-            xs = [SETTING_ORDER.index(g["track_setting"]) for g in points]
+            xs = [partial.index(g["track_setting"]) for g in points]   # tick positions, not global order
             ax.plot(xs, [g["mean_top5_overlap"] for g in points], color=TERTILE[group], lw=2,
                     marker="o", ms=6, label=labels[group])
         ax.set_xticks(range(len(partial)), partial)
@@ -683,6 +693,8 @@ def plot_results(experiment_results, output_dir):
             + plot_weight_sensitivity(experiment_results.get("weight_sensitivity", []), output_dir)
             + plot_surprise_comparison(experiment_results.get("surprise_comparison", []), output_dir))
 
+
+# --- orchestration ------------------------------------------------------------------
 
 def _validate_config(config):
     unknown = [e for e in config.get("experiments", []) if e not in EXPERIMENTS]

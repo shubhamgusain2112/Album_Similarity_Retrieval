@@ -2,9 +2,9 @@
 LIACS, Leiden University
 | Team                  | Student ID |                                      | 
 | :--------             | :---:      | :------                              |
-| **Binghao Guo**       |            | https://github.com/BGuoMax           |
+| **Binghao Guo**       | s4640667   | https://github.com/BGuoMax           |
 | **Shubham Gusain**    | s4846761   | https://github.com/shubhamgusain2112 |
-| **Zhou Tong**         |            | https://github.com/ztong3771         |
+| **Zhou Tong**         | s4854756   | https://github.com/ztong3771         |
 | **Siwen Zhang**       | s4683226   | https://github.com/ssswzh            |
 
 ### Prerequisites

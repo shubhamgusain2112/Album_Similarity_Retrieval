@@ -11,7 +11,7 @@ from album_similarity.utils import load_indexed_vectors, read_table, run_module,
 AGGREGATIONS = ("mean", "medoid")
 MATRIX_FILE = "album_embeddings_{method}.npy"
 
-TRACK_SETTINGS = ("one", "three", "half", "full")
+TRACK_SETTINGS = ("one", "three", "five", "half", "full")
 
 # Tolerance for treating two medoid candidates' total distances as tied. Totals are
 # computed in float64 from float32 inputs, so differences below this are rounding noise.
@@ -254,11 +254,11 @@ def resolve_track_count(track_count, setting):
         setting: Requested track setting: one, three, half, or full.
 
     Returns:
-        one -> 1, three -> 3, half -> ceil(track_count / 2), full -> track_count.
+        one -> 1, three -> 3, five -> 5, half -> ceil(track_count / 2), full -> track_count.
 
     Raises:
-        ValueError: Unknown setting, a nonpositive count, or fewer than three tracks for
-            the three setting.
+        ValueError: Unknown setting, a nonpositive count, or too few tracks for the three
+            (3) or five (5) setting.
     """
     if type(track_count) is not int or track_count < 1:
         raise ValueError(f"track_count must be a positive integer, got {track_count!r}")
@@ -268,6 +268,10 @@ def resolve_track_count(track_count, setting):
         if track_count < 3:
             raise ValueError(f"setting 'three' needs at least 3 tracks, album has {track_count}")
         return 3
+    if setting == "five":
+        if track_count < 5:
+            raise ValueError(f"setting 'five' needs at least 5 tracks, album has {track_count}")
+        return 5
     if setting == "half":
         return math.ceil(track_count / 2)
     if setting == "full":

@@ -1,4 +1,3 @@
-
 import numpy as np
 import pytest
 
@@ -18,7 +17,7 @@ def random_unit(n, d=16, seed=0):
     return (matrix / np.linalg.norm(matrix, axis=1, keepdims=True)).astype(np.float32)
 
 
-# input validation shared by all aggregations
+# --- input validation shared by all aggregations -------------------------------------
 
 @pytest.mark.parametrize("bad", [
     np.zeros((0, 4), dtype=np.float32),                         # empty
@@ -32,7 +31,7 @@ def test_aggregations_reject_invalid_embeddings(bad):
         aggregate_mean(bad)
 
 
-# mean
+# --- mean ---------------------------------------------------------------------------
 
 def test_mean_is_normalized_average():
     emb = unit_rows([1, 0], [0, 1])
@@ -58,7 +57,7 @@ def test_mean_does_not_modify_input():
     np.testing.assert_array_equal(emb, before)
 
 
-# medoid
+# --- medoid -------------------------------------------------------------------------
 
 def test_medoid_picks_central_track_and_returns_its_own_vector():
     # The middle vector is closest to both neighbours.
@@ -95,7 +94,7 @@ def test_medoid_rejects_misaligned_or_bad_ids(ids):
         aggregate_medoid(random_unit(3), ids)
 
 
-# aggregate dispatch
+# --- aggregate dispatch -------------------------------------------------------------
 
 def test_aggregate_dispatches_and_validates():
     emb = random_unit(5)
@@ -108,11 +107,12 @@ def test_aggregate_dispatches_and_validates():
         aggregate(emb, "median")
 
 
-# track counts
+# --- track counts -------------------------------------------------------------------
 
 @pytest.mark.parametrize("count,setting,expected", [
     (1, "one", 1), (10, "one", 1),
     (3, "three", 3), (10, "three", 3),
+    (5, "five", 5), (12, "five", 5),
     (3, "half", 2), (4, "half", 2), (5, "half", 3), (1, "half", 1),
     (7, "full", 7),
 ])
@@ -120,13 +120,13 @@ def test_resolve_track_count(count, setting, expected):
     assert resolve_track_count(count, setting) == expected
 
 
-@pytest.mark.parametrize("count,setting", [(2, "three"), (0, "one"), (5, "quarter"), (3.0, "one")])
+@pytest.mark.parametrize("count,setting", [(2, "three"), (4, "five"), (0, "one"), (5, "quarter"), (3.0, "one")])
 def test_resolve_track_count_rejects(count, setting):
     with pytest.raises(ValueError):
         resolve_track_count(count, setting)
 
 
-# seeds
+# --- seeds --------------------------------------------------------------------------
 
 def test_seed_is_stable_and_known():
     seed = derive_sampling_seed(42, "1889", "half", 3)
@@ -156,7 +156,7 @@ def test_seed_rejects_bad_inputs(args):
         derive_sampling_seed(*args)
 
 
-# sampling
+# --- sampling -----------------------------------------------------------------------
 
 def test_sampling_is_deterministic_and_order_independent():
     ids = [str(i) for i in range(1, 21)]
@@ -192,7 +192,7 @@ def test_sampling_errors():
         sample_tracks(["1", "2"], "one", seed=-1)
 
 
-# diversity
+# --- diversity ----------------------------------------------------------------------
 
 def test_diversity_of_identical_tracks_is_zero():
     emb = unit_rows([1, 2, 3], [1, 2, 3], [1, 2, 3])

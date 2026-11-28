@@ -10,7 +10,7 @@ from typing import Literal
 import math
 
 SCHEMA_VERSION = "1.0"
-TrackSetting = Literal["one", "three", "half", "full"]
+TrackSetting = Literal["one", "three", "five", "half", "full"]
 Aggregation = Literal["mean", "medoid"]
 RetrievalMode = Literal["standard", "surprise_a", "surprise_b"]
 
@@ -36,7 +36,7 @@ class RetrievalRequest:
             raise ValueError("query_album_id must be a nonempty string")
         if self.aggregation not in ("mean", "medoid"):
             raise ValueError("unknown aggregation")
-        if self.track_setting not in ("one", "three", "half", "full"):
+        if self.track_setting not in ("one", "three", "five", "half", "full"):
             raise ValueError("unknown track_setting")
         if self.mode not in ("standard", "surprise_a", "surprise_b"):
             raise ValueError("unknown retrieval mode")
