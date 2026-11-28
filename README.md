@@ -39,36 +39,103 @@ python -m zipfile -e fma_metadata.zip data/raw/
 curl -O https://os.unil.cloud.switch.ch/fma/fma_medium.zip
 python -m zipfile -e fma_medium.zip data/raw/
 ```
+or on Windows:
+```
+mkdir -p data/raw/
+curl.exe -O https://os.unil.cloud.switch.ch/fma/fma_metadata.zip
+python -m zipfile -e fma_metadata.zip data/raw/
+curl.exe -O https://os.unil.cloud.switch.ch/fma/fma_medium.zip
+python -m zipfile -e fma_medium.zip data/raw/
+```
 
 ### Directory structure
 The Python package lives directly in the project root:
 
 ```text
 Album_Similarity_Retrieval/
+├── .streamlit/
+│   └── config.toml              # UI config
 ├── album_similarity/
 │   ├── __init__.py
-│   ├── contracts.py
+│   ├── contracts.py             # shared data formats (requests, responses, tables)
 │   ├── utils.py
-│   ├── data.py
-│   ├── audio.py
-│   ├── representation.py
-│   ├── retrieval.py
-│   ├── evaluation.py
-│   └── ui.py
-├── configs/
+│   ├── data.py                  # FMA metadata, data/prepared/
+│   ├── audio.py                 # MERT embedding extraction
+│   ├── representation.py        # album vectors (mean / medoid), sampling, diversity
+│   ├── retrieval.py             # similarity search
+│   ├── baseline.py              # temporary audio-only search
+│   ├── evaluation.py            # experiments (RQ1-RQ3), statistics, figures
+│   └── ui.py                    # Streamlit app
+├── configs/                     # one .yaml per module
 ├── data/
-│   ├── raw/
+│   ├── raw/                     # FMA data goes here
 │   │   ├── fma_medium/
 │   │   └── fma_metadata/
-│   ├── prepared/
+│   ├── prepared/                # created by data.py
 │   ├── embeddings/
+│   │   ├── track_embeddings.npy # MERT track embeddings
+│   │   ├── manifest.json
+│   │   └── default/             # created by scripts/adapt_embeddings.py
 │   └── representations/
+│       └── default/             # created by representation.py
+├── docs/
+│   ├── data_preparation.md
+│   └── representation_and_evaluation.md
 ├── outputs/
+│   ├── tracks.csv               # track list the embeddings were extracted from
+│   ├── experiments/             # results, summary tables and figures/
+│   └── retrieval/
+├── scripts/
+│   └── adapt_embeddings.py      # cleans and normalizes the embeddings
 ├── tests/
+├── test_embedding.npy
+├── LICENSE
 ├── pyproject.toml
+├── uv.lock
 └── README.md
 ```
 
 The root `data/` directory stores dataset files.
 
+### Install the packages for running the code
+On top of the `.venv` setup above (run from the repo folder, with the `.venv` active):
 
+```
+pip install -e ".[analysis,ui]" pytest
+# or use uv
+uv sync --extra analysis --extra ui
+uv pip install pytest
+```
+
+### Run everything locally
+Run these from the repo folder, in this order. Each step uses the output of the one before.
+
+
+1. Prepare the FMA metadata (needs the dataset in data/raw/)
+```
+python -m album_similarity.data --config configs/data.yaml
+```
+2. Clean and normalize the track embeddings (already in the repo)
+```
+python scripts/adapt_embeddings.py
+```
+3. Build the album vectors and diversity scores
+```
+python -m album_similarity.representation --config configs/representation.yaml
+```
+4. Run the experiments and make the plots
+```
+python -m album_similarity.evaluation --config configs/evaluation.yaml
+```
+5. Start the app
+```
+python -m album_similarity.ui --config configs/ui.yaml
+```
+Check
+```
+python -m pytest -q tests/
+```
+
+The plots are saved in `outputs/experiments/figures/`.
+
+More details on every step and output file: `docs/representation_and_evaluation.md`.

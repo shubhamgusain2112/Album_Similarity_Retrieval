@@ -337,7 +337,7 @@ def render_query_controls(album_metadata, config):
         st.session_state["genre_tags"] = [g for g in st.session_state["genre_tags"] if g in option_label]
     selected_genres = st.multiselect(
         "Genre tags", [genre_id for genre_id, _, _ in options], key="genre_tags",
-        format_func=lambda g: option_label.get(g, g), placeholder="filter by genre tags (optional)",
+        format_func=lambda g: option_label.get(g, g), placeholder="Filter by genre tags (optional)",
         label_visibility="collapsed")
     candidates = filter_albums(album_metadata, selected_genres, tree)
     current = st.session_state.get("query_album")
@@ -357,9 +357,9 @@ def render_query_controls(album_metadata, config):
         first_load = {} if "query_album" in st.session_state else {"index": None}
         st.selectbox("Search", shown, key="query_album", **first_load,
                      format_func=lambda a: album_label(a, album_metadata[a]),
-                     placeholder="search albums by name or genre...", label_visibility="collapsed")
+                     placeholder="Search albums by name or genre", label_visibility="collapsed")
     with random_col:
-        st.button("random", on_click=pick_random, disabled=not candidates,
+        st.button("Random", on_click=pick_random, disabled=not candidates,
                   help="Pick a random album (within the selected genre tags).")
     tag_note = f" tagged {', '.join(option_label[g].rsplit(' (', 1)[0] for g in selected_genres)}" \
         if selected_genres else ""
@@ -601,11 +601,10 @@ def build_app(config, project_root):
         "default_strategy": surprise_cfg.get("default_strategy"),
     })
  
-    search_tab, results_tab = st.tabs(["search", "experiment results"])
+    search_tab, results_tab = st.tabs(["Search", "Experiment Results"])
     with search_tab:
         st.markdown('<div class="as-hero"><h1>Album Similarity</h1>'
-                    f'<p>find albums that sound alike - {len(data["album_metadata"])} albums - '
-                    f'{html.escape(backend.name)}</p></div>', unsafe_allow_html=True)
+                    f'<p>{len(data["album_metadata"])} albums - {html.escape(backend.name)}</p></div>', unsafe_allow_html=True)
         request = render_query_controls(data["album_metadata"], runtime_config)
         if request is not None:
             try:
