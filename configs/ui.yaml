@@ -5,7 +5,9 @@ paths:
   prepared_dir: data/prepared
   embeddings_dir: data/embeddings/default
   representation_dir: data/representations/default
+  retrieval_config: configs/retrieval.yaml
   experiment_dir: outputs/experiments
 framework: streamlit
+retrieval_backend: auto
 seed: 42
 top_k: 5

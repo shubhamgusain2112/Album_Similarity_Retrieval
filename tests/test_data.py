@@ -1,4 +1,4 @@
-"""Synthetic FMA fixture tests for Person A's metadata pipeline."""
+"""Synthetic FMA fixture tests for metadata pipeline."""
 import csv
 import json
 from pathlib import Path

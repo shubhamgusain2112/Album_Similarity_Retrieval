@@ -1,0 +1,10 @@
+[
+  {
+    "experiment": "weight_sensitivity",
+    "reason": "baseline_audio_only has no genre fusion; run with retrieve()"
+  },
+  {
+    "experiment": "surprise_comparison",
+    "reason": "baseline_audio_only has no Surprise strategies; run with retrieve()"
+  }
+]

@@ -190,7 +190,7 @@ def verify(out_dir: Path, expected_ids):
  
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Adapt Person B's raw embeddings into contract form for Person C."
+        description="Adapt raw embeddings into contract form for retrieval and evaluation. "
     )
     parser.add_argument("--project-root", default=Path(__file__).resolve().parents[1], type=Path)
     parser.add_argument("--tracks-csv", default="outputs/tracks.csv",

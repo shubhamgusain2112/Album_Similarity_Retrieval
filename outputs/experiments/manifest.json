@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "module": "evaluation",
+  "retrieval_backend": "baseline_audio_only",
+  "counts": {
+    "stability": 413946,
+    "weight_sensitivity": 0,
+    "surprise_comparison": 0,
+    "summary": 24
+  },
+  "skipped_by_experiment": {
+    "surprise_comparison": 1,
+    "weight_sensitivity": 1
+  },
+  "representation_manifest_sha256": "9f2d3a8c17d5e904a85887e4b067fe6355b613b4ffed7bb6ba83f56cfc6aa133",
+  "files": {
+    "config.json": "2316d7bb5adb9471ca3149288db0ee087047b1eb5e414254fee10b606f370361",
+    "stability.csv": "30441211b03ba6f05750a75b780ba3e6d944ad4e55da7ce2aeded2e6d5e99e4a",
+    "weight_sensitivity.csv": "00a1fe86971308caca1bf8a746155cf12811d9b56d2f814a0c0b9b03a9a52feb",
+    "surprise_comparison.csv": "2a7813bbe3ac6ae9cad75c6845dfb1013bc1bb8924e37ad60df4c9f774fb8551",
+    "summary.csv": "90865bd538f13cde17053b5945a50c0cdfb9312f87f9c08f4af1c974f3940e62",
+    "analysis.json": "727a1813c71f304b72e9e6d3324c6c9d7f113e9df8e2b00cc4260d3f91a52130",
+    "skipped.json": "563c236bd29b9d45e00df8696bfa0a0fe65397ca19415468479bae64b933c3fe",
+    "figures/stability_by_setting.png": "55d684d3607b2bb3ac7ac8a24ef6159b52867ba78f5a80d42cd15b5dee629c7e",
+    "figures/stability_by_fraction.png": "2d1455397ea8e2ad34d1bd62342606766ab27bd7e4bf46626e6857400a0c107c",
+    "figures/diversity_scatter_mean.png": "d4fa967df3cc3536d99d3d6845b3650b3376e74240ac713c27c27fb452ca42db",
+    "figures/diversity_scatter_medoid.png": "d5962fdb5b9072837aa4c2b6e811242cc992cd9565f161781f476a29cecbceaa",
+    "figures/diversity_groups.png": "3bf9874c8297d543b57c0eaf08bd2c467f61a81be8164a2ce988e4ab57e99560"
+  }
+}

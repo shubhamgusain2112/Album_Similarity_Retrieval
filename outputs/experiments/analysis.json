@@ -1,0 +1,436 @@
+{
+  "rq1_aggregation": {
+    "method": "Wilcoxon signed-rank test on album-level means, medoid minus mean.",
+    "comparisons": [
+      {
+        "metric": "top5_overlap",
+        "track_setting": "one",
+        "n_albums": 3393,
+        "mean_of_mean": 0.2044591806660772,
+        "mean_of_medoid": 0.2791983495431771,
+        "mean_difference_medoid_minus_mean": 0.0747391688770999,
+        "wilcoxon_p_value": 6.631913538696134e-167
+      },
+      {
+        "metric": "top5_overlap",
+        "track_setting": "three",
+        "n_albums": 3393,
+        "mean_of_mean": 0.5819274977895668,
+        "mean_of_medoid": 0.5407544945475979,
+        "mean_difference_medoid_minus_mean": -0.04117300324196878,
+        "wilcoxon_p_value": 3.921344261001536e-46
+      },
+      {
+        "metric": "top5_overlap",
+        "track_setting": "half",
+        "n_albums": 3393,
+        "mean_of_mean": 0.5322310639552019,
+        "mean_of_medoid": 0.44597701149425284,
+        "mean_difference_medoid_minus_mean": -0.08625405246094904,
+        "wilcoxon_p_value": 8.782125461544249e-103
+      },
+      {
+        "metric": "embedding_cosine",
+        "track_setting": "one",
+        "n_albums": 3393,
+        "mean_of_mean": 0.9364328687084582,
+        "mean_of_medoid": 0.8995964179280264,
+        "mean_difference_medoid_minus_mean": -0.03683645078043174,
+        "wilcoxon_p_value": 0.0
+      },
+      {
+        "metric": "embedding_cosine",
+        "track_setting": "three",
+        "n_albums": 3393,
+        "mean_of_mean": 0.9875720492462973,
+        "mean_of_medoid": 0.9450256007178748,
+        "mean_difference_medoid_minus_mean": -0.042546448528422556,
+        "wilcoxon_p_value": 0.0
+      },
+      {
+        "metric": "embedding_cosine",
+        "track_setting": "half",
+        "n_albums": 3393,
+        "mean_of_mean": 0.9876504741268203,
+        "mean_of_medoid": 0.9299996184106246,
+        "mean_difference_medoid_minus_mean": -0.05765085571619561,
+        "wilcoxon_p_value": 0.0
+      }
+    ]
+  },
+  "diversity": {
+    "methods": [
+      "Repeats are averaged within each album; every statistic treats one album as one observation.",
+      "Correlation: Spearman rank correlation between album diversity and album-mean stability.",
+      "Groups: diversity tertiles over the evaluated albums (cut points below).",
+      "Stable share: fraction of albums whose mean top-5 overlap is at least 0.8.",
+      "The full setting is excluded: it is the reference, so its stability is 1 by definition.",
+      "Use top-5 overlap as the RQ2 outcome. Embedding cosine is partly circular here: with mean aggregation, one random track's cosine to the album mean averages exactly 1 - diversity, so the one/mean correlation is near -1 by construction.",
+      "See coverage: when a setting selects every track of an album (three on a 3-track album), stability is trivially 1; overlap_excluding_whole_album removes those albums."
+    ],
+    "coverage": [
+      {
+        "aggregation": "mean",
+        "track_setting": "one",
+        "albums_where_setting_is_whole_album": 0,
+        "mean_top5_overlap": 0.2044591806660772,
+        "mean_top5_overlap_excluding_whole_album": 0.2044591806660772,
+        "n_albums_excluding_whole_album": 3393
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "three",
+        "albums_where_setting_is_whole_album": 600,
+        "mean_top5_overlap": 0.5819274977895668,
+        "mean_top5_overlap_excluding_whole_album": 0.4921160042964554,
+        "n_albums_excluding_whole_album": 2793
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "half",
+        "albums_where_setting_is_whole_album": 0,
+        "mean_top5_overlap": 0.5322310639552019,
+        "mean_top5_overlap_excluding_whole_album": 0.5322310639552019,
+        "n_albums_excluding_whole_album": 3393
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "one",
+        "albums_where_setting_is_whole_album": 0,
+        "mean_top5_overlap": 0.2791983495431771,
+        "mean_top5_overlap_excluding_whole_album": 0.2791983495431771,
+        "n_albums_excluding_whole_album": 3393
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "three",
+        "albums_where_setting_is_whole_album": 600,
+        "mean_top5_overlap": 0.5407544945475979,
+        "mean_top5_overlap_excluding_whole_album": 0.44209810239885433,
+        "n_albums_excluding_whole_album": 2793
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "half",
+        "albums_where_setting_is_whole_album": 0,
+        "mean_top5_overlap": 0.44597701149425284,
+        "mean_top5_overlap_excluding_whole_album": 0.44597701149425284,
+        "n_albums_excluding_whole_album": 3393
+      }
+    ],
+    "tertile_cutpoints": {
+      "low_max": 0.044286406416097185,
+      "mid_max": 0.07582247625280158
+    },
+    "correlations": [
+      {
+        "aggregation": "mean",
+        "track_setting": "one",
+        "metric": "top5_overlap",
+        "spearman_rho": -0.7105133693844454,
+        "p_value": 0.0,
+        "n_albums": 3393
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "one",
+        "metric": "embedding_cosine",
+        "spearman_rho": -0.9898847070352268,
+        "p_value": 0.0,
+        "n_albums": 3393
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "three",
+        "metric": "top5_overlap",
+        "spearman_rho": -0.5859679040326838,
+        "p_value": 0.0,
+        "n_albums": 3393
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "three",
+        "metric": "embedding_cosine",
+        "spearman_rho": -0.7245938037634649,
+        "p_value": 0.0,
+        "n_albums": 3393
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "half",
+        "metric": "top5_overlap",
+        "spearman_rho": -0.5517774143325084,
+        "p_value": 1.1313875790660095e-269,
+        "n_albums": 3393
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "half",
+        "metric": "embedding_cosine",
+        "spearman_rho": -0.703417042780211,
+        "p_value": 0.0,
+        "n_albums": 3393
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "one",
+        "metric": "top5_overlap",
+        "spearman_rho": -0.5337818946365505,
+        "p_value": 2.9116137067440937e-249,
+        "n_albums": 3393
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "one",
+        "metric": "embedding_cosine",
+        "spearman_rho": -0.9580725857827556,
+        "p_value": 0.0,
+        "n_albums": 3393
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "three",
+        "metric": "top5_overlap",
+        "spearman_rho": -0.38536744719491606,
+        "p_value": 1.483331286038714e-120,
+        "n_albums": 3393
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "three",
+        "metric": "embedding_cosine",
+        "spearman_rho": -0.6754061773674582,
+        "p_value": 0.0,
+        "n_albums": 3393
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "half",
+        "metric": "top5_overlap",
+        "spearman_rho": -0.1983804966166573,
+        "p_value": 1.8696231327844706e-31,
+        "n_albums": 3393
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "half",
+        "metric": "embedding_cosine",
+        "spearman_rho": -0.6711440870177089,
+        "p_value": 0.0,
+        "n_albums": 3393
+      }
+    ],
+    "groups": [
+      {
+        "aggregation": "mean",
+        "track_setting": "one",
+        "diversity_group": "low",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.36400530503978784,
+        "std_top5_overlap": 0.17414559051981585,
+        "mean_embedding_cosine": 0.9711240377398089,
+        "std_embedding_cosine": 0.010047367134398192,
+        "share_overlap_at_least_0.8": 0.01768346595932803
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "one",
+        "diversity_group": "mid",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.1635455349248453,
+        "std_top5_overlap": 0.12199333510356819,
+        "mean_embedding_cosine": 0.9399418795127314,
+        "std_embedding_cosine": 0.010201695276764339,
+        "share_overlap_at_least_0.8": 0.0
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "one",
+        "diversity_group": "high",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.08582670203359859,
+        "std_top5_overlap": 0.08638718170236037,
+        "mean_embedding_cosine": 0.8982326888728346,
+        "std_embedding_cosine": 0.02417745912096386,
+        "share_overlap_at_least_0.8": 0.0
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "three",
+        "diversity_group": "low",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.7436427939876216,
+        "std_top5_overlap": 0.1899962544781516,
+        "mean_embedding_cosine": 0.9956654227208005,
+        "std_embedding_cosine": 0.003415793131952507,
+        "share_overlap_at_least_0.8": 0.376657824933687
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "three",
+        "diversity_group": "mid",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.5919451812555261,
+        "std_top5_overlap": 0.24045811844635057,
+        "mean_embedding_cosine": 0.9896830327615023,
+        "std_embedding_cosine": 0.006333720071910671,
+        "share_overlap_at_least_0.8": 0.21573828470380194
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "three",
+        "diversity_group": "high",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.4101945181255527,
+        "std_top5_overlap": 0.23521625750132857,
+        "mean_embedding_cosine": 0.977367692256589,
+        "std_embedding_cosine": 0.011501582981581895,
+        "share_overlap_at_least_0.8": 0.09460654288240496
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "half",
+        "diversity_group": "low",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.6582316534040672,
+        "std_top5_overlap": 0.14511168511345798,
+        "mean_embedding_cosine": 0.9938537487905993,
+        "std_embedding_cosine": 0.003288190414526408,
+        "share_overlap_at_least_0.8": 0.1786030061892131
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "half",
+        "diversity_group": "mid",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.5035985853227233,
+        "std_top5_overlap": 0.16167938818652364,
+        "mean_embedding_cosine": 0.9877523793653568,
+        "std_embedding_cosine": 0.005449269402033923,
+        "share_overlap_at_least_0.8": 0.03713527851458886
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "half",
+        "diversity_group": "high",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.43486295313881523,
+        "std_top5_overlap": 0.1559420523124306,
+        "mean_embedding_cosine": 0.9813452942245049,
+        "std_embedding_cosine": 0.010790526742152223,
+        "share_overlap_at_least_0.8": 0.013262599469496022
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "one",
+        "diversity_group": "low",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.38966401414677276,
+        "std_top5_overlap": 0.1604177961277733,
+        "mean_embedding_cosine": 0.9529881640434791,
+        "std_embedding_cosine": 0.017253688107298437,
+        "share_overlap_at_least_0.8": 0.007957559681697613
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "one",
+        "diversity_group": "mid",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.25267904509283823,
+        "std_top5_overlap": 0.12277103840172482,
+        "mean_embedding_cosine": 0.9025710586082711,
+        "std_embedding_cosine": 0.02100752184783871,
+        "share_overlap_at_least_0.8": 0.0
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "one",
+        "diversity_group": "high",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.19525198938992047,
+        "std_top5_overlap": 0.11929736469811447,
+        "mean_embedding_cosine": 0.8432300311323295,
+        "std_embedding_cosine": 0.03899704107997388,
+        "share_overlap_at_least_0.8": 0.0
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "three",
+        "diversity_group": "low",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.6559770114942528,
+        "std_top5_overlap": 0.25410017431340964,
+        "mean_embedding_cosine": 0.9772451211014199,
+        "std_embedding_cosine": 0.01832013482082038,
+        "share_overlap_at_least_0.8": 0.3280282935455349
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "three",
+        "diversity_group": "mid",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.5424137931034483,
+        "std_top5_overlap": 0.2774688220463914,
+        "mean_embedding_cosine": 0.9500490292228257,
+        "std_embedding_cosine": 0.03169527373759161,
+        "share_overlap_at_least_0.8": 0.22811671087533156
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "three",
+        "diversity_group": "high",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.4238726790450928,
+        "std_top5_overlap": 0.2561070670495601,
+        "mean_embedding_cosine": 0.9077826518293786,
+        "std_embedding_cosine": 0.04599392587890912,
+        "share_overlap_at_least_0.8": 0.1184792219274978
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "half",
+        "diversity_group": "low",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.5007427055702917,
+        "std_top5_overlap": 0.21907079739656185,
+        "mean_embedding_cosine": 0.9632258402140884,
+        "std_embedding_cosine": 0.02280439000112862,
+        "share_overlap_at_least_0.8": 0.07692307692307693
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "half",
+        "diversity_group": "mid",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.4172944297082228,
+        "std_top5_overlap": 0.20190710418694233,
+        "mean_embedding_cosine": 0.9283659732720181,
+        "std_embedding_cosine": 0.0377561203056254,
+        "share_overlap_at_least_0.8": 0.015915119363395226
+      },
+      {
+        "aggregation": "medoid",
+        "track_setting": "half",
+        "diversity_group": "high",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.419893899204244,
+        "std_top5_overlap": 0.1776951433041933,
+        "mean_embedding_cosine": 0.8984070417457677,
+        "std_embedding_cosine": 0.05912368855850955,
+        "share_overlap_at_least_0.8": 0.007957559681697613
+      }
+    ],
+    "confounds": {
+      "diversity_vs_valid_track_count": {
+        "spearman_rho": 0.27575059081390396,
+        "p_value": 2.8901508212905676e-60,
+        "n_albums": 3393
+      },
+      "note": "If diversity tracks album size, 'three' observes a smaller fraction of larger albums; compare with the 'half' setting, whose fraction is fixed."
+    },
+    "sample_sizes": {
+      "albums": 3393,
+      "stability_rows": 413946
+    }
+  }
+}

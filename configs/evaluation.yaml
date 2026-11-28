@@ -5,8 +5,11 @@ paths:
   prepared_dir: data/prepared
   embeddings_dir: data/embeddings/default
   representation_dir: data/representations/default
+  retrieval_config: configs/retrieval.yaml
   output_dir: outputs/experiments
 experiments: [stability, diversity, weight_sensitivity, surprise_comparison]
+retrieval_backend: auto
+max_query_albums: null
 aggregations: [mean, medoid]
 track_settings: [one, three, half, full]
 repeats: 20
