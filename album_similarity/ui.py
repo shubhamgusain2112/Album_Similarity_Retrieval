@@ -45,6 +45,7 @@ SETTING_LABELS = {"one": "1 track", "three": "3 tracks", "five": "5 tracks",
                   "half": "half of the album", "full": "full album"}
 STRATEGY_LABELS = {"surprise_a": "strategy A", "surprise_b": "strategy B"}
 GREEN = "#15803d"
+LIGHT_GREEN = "#e3f3e8"
 FIGURES = {
     "rq1": [("stability_by_setting.png", "Top-5 overlap and vector cosine with the full album, per setting (95% CI)."),
             ("stability_by_fraction.png", "Top-5 overlap against the fraction of the album heard.")],
@@ -97,6 +98,14 @@ PAGE_CSS = f"""
 .as-score-label {{ color: #555555; font-size: 0.7rem; }}
 .as-card-surprise {{ border: 2px dashed {GREEN}; }}
 .as-explain {{ margin-top: 0.55rem; color: #111111; }}
+/* Experiment-results tabs only (tabs inside a tab): "|" between them, light green when selected. */
+[data-testid="stTabs"] [data-testid="stTabs"] [role="tablist"] {{ gap: 1.5rem; }}
+[data-testid="stTabs"] [data-testid="stTabs"] [data-testid="stTab"] {{ padding: 0 0.85rem; border-radius: 8px 8px 0 0; }}
+[data-testid="stTabs"] [data-testid="stTabs"] [data-testid="stTab"] + [data-testid="stTab"]::before {{
+  content: "|"; position: absolute; left: -0.75rem; top: 50%; transform: translate(-50%, -50%);
+  color: #9aa5a0; pointer-events: none; }}
+[data-testid="stTabs"] [data-testid="stTabs"] [data-testid="stTab"][aria-selected="true"],
+[data-testid="stTabs"] [data-testid="stTabs"] [data-testid="stTab"][data-selected] {{ background: {LIGHT_GREEN}; }}
 @media (max-width: 640px) {{
   .as-card {{ flex-wrap: wrap; }}
   .as-card-score {{ flex-basis: 100%; align-items: flex-start; text-align: left; }}

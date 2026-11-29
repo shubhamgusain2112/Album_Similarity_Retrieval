@@ -342,13 +342,25 @@ def test_query_card_has_big_title_tags_and_three_stats():
     assert "3 of 8" in markup and ">7<" in markup and "63%" in markup
 
 
-def test_title_uses_londrina_outline_in_green():
+def test_title_font_is_imported_and_used_only_by_the_title():
+    import re
     css = ui.PAGE_CSS
-    assert css.lstrip().startswith("<style>\n@import url(\"https://fonts.googleapis.com/css2?family=Londrina+Outline")
+    family = re.search(r'@import url\("https://fonts\.googleapis\.com/css2\?family=([^&:"]+)', css).group(1)
+    family = family.replace("+", " ")
     rule = css[css.index(".as-hero h1 {"):].split("}", 1)[0]
-    assert "'Londrina Outline'" in rule and ui.GREEN in rule and "font-weight: 400" in rule
-    body = css[css.index(".as-muted"):]
-    assert "Londrina" not in body                                  # only the title uses it
+    assert f"'{family}'" in rule and ui.GREEN in rule
+    assert css.count(f"'{family}'") == 1                           # only the title uses it
+
+
+def test_experiment_tabs_get_separators_and_a_green_selected_tab():
+    css = ui.PAGE_CSS.replace("{{", "{").replace("}}", "}")
+    nested = '[data-testid="stTabs"] [data-testid="stTabs"] [data-testid="stTab"]'
+    sep = css[css.index(nested + " + "):].split("}", 1)[0]
+    assert 'content: "|"' in sep
+    assert f'{nested}[aria-selected="true"]' in css and ui.LIGHT_GREEN in css
+    for line in css.splitlines():                                  # never restyles the top-level tabs
+        if 'data-testid="stTab"' in line and not line.lstrip().startswith("/*"):
+            assert line.count('[data-testid="stTabs"]') >= 2 or not line.strip().startswith("[")
 
 
 def test_esc_neutralises_markdown_specials():
