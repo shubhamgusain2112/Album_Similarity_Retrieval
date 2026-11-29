@@ -493,6 +493,7 @@ def _pyplot():
         "grid.color": GRID, "grid.linewidth": 0.8, "xtick.color": INK_2, "ytick.color": INK_2,
         "axes.spines.top": False, "axes.spines.right": False, "legend.frameon": False,
         "font.size": 10, "svg.hashsalt": "album-similarity",
+        "font.family": "JetBrains Mono",
     })
     return plt
 
@@ -539,7 +540,7 @@ def plot_stability(stability_rows, output_dir):
         ax.set_title(label)
     axes[0].set_ylim(0, 1.05)
     axes[1].legend(loc="lower right")
-    fig.suptitle("RQ1 - How stable is retrieval when only part of the album is heard?",
+    fig.suptitle("How stable is retrieval when only part of the album is heard?",
                  color=INK, fontsize=12, x=0.01, ha="left")
     paths.append(_save(fig, output_dir / "stability_by_setting.png"))
 
@@ -602,7 +603,7 @@ def plot_diversity(stability_rows, analysis, output_dir):
             ax.set_xlabel("Album diversity (mean cosine distance)")
         axes[0][0].set_ylabel("Album-mean top-5 overlap")
         axes[0][0].set_ylim(-0.03, 1.03)
-        fig.suptitle(f"RQ2 - Diversity vs stability ({aggregation} aggregation)",
+        fig.suptitle(f"Diversity vs stability ({aggregation} aggregation)",
                      color=INK, fontsize=12, x=0.01, ha="left")
         paths.append(_save(fig, output_dir / f"diversity_scatter_{aggregation}.png"))
 
@@ -626,7 +627,7 @@ def plot_diversity(stability_rows, analysis, output_dir):
     axes[0][0].set_ylabel("Mean top-5 overlap")
     axes[0][0].set_ylim(0, 1.05)
     axes[0][-1].legend(title="Diversity tertile", loc="lower right")
-    fig.suptitle("RQ2 - Stability by album diversity", color=INK, fontsize=12, x=0.01, ha="left")
+    fig.suptitle("Stability by album diversity", color=INK, fontsize=12, x=0.01, ha="left")
     paths.append(_save(fig, output_dir / "diversity_groups.png"))
     return paths
 
@@ -653,7 +654,7 @@ def plot_weight_sensitivity(weight_rows, output_dir):
         ax.set_title(title, loc="left")
         ax.set_xlabel("Genre weight")
     axes[-1].legend(loc="lower right")
-    fig.suptitle("RQ3 - Sensitivity to the genre weight", color=INK, fontsize=12, x=0.01, ha="left")
+    fig.suptitle("Sensitivity to the genre weight", color=INK, fontsize=12, x=0.01, ha="left")
     return [_save(fig, Path(output_dir) / "weight_sensitivity.png")]
 
 
