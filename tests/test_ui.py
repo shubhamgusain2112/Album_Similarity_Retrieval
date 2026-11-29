@@ -342,6 +342,15 @@ def test_query_card_has_big_title_tags_and_three_stats():
     assert "3 of 8" in markup and ">7<" in markup and "63%" in markup
 
 
+def test_title_uses_londrina_outline_in_green():
+    css = ui.PAGE_CSS
+    assert css.lstrip().startswith("<style>\n@import url(\"https://fonts.googleapis.com/css2?family=Londrina+Outline")
+    rule = css[css.index(".as-hero h1 {"):].split("}", 1)[0]
+    assert "'Londrina Outline'" in rule and ui.GREEN in rule and "font-weight: 400" in rule
+    body = css[css.index(".as-muted"):]
+    assert "Londrina" not in body                                  # only the title uses it
+
+
 def test_esc_neutralises_markdown_specials():
     assert ui.esc("$uicide: <x>") == "&#36;uicide&#58; &lt;x&gt;"
 

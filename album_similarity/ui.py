@@ -59,11 +59,14 @@ FIGURES = {
 # the older (.block-container) and newer (data-testid) Streamlit class names.
 PAGE_CSS = f"""
 <style>
+@import url("https://fonts.googleapis.com/css2?family=Sixtyfour&display=swap");
 [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
 [data-testid="collapsedControl"] {{ display: none; }}
 .block-container, [data-testid="stMainBlockContainer"] {{ max-width: 880px; padding-top: 1.5rem; }}
 .as-hero {{ text-align: center; margin: 7vh 0 1.6rem 0; }}
-.as-hero h1 {{ font-size: 2.5rem; font-weight: 700; letter-spacing: -0.03em; margin: 0; padding: 0; }}
+.as-hero h1 {{ font-family: 'Sixtyfour', 'Jetbrains Mono', monospace !important; color: {GREEN};
+                font-size: 3.6rem; font-weight: 400; letter-spacing: 0.02em; line-height: 1.1;
+                margin: 0; padding: 0; }}
 .as-hero h1 .as-accent {{ color: {GREEN}; }}
 .as-hero p {{ color: #555555; margin: 0.5rem 0 0 0; font-size: 0.95rem; }}
 .as-muted {{ color: #555555; font-size: 0.85rem; }}
@@ -652,8 +655,8 @@ def render_experiment_summary(experiment_results):
                 shown = True
         return shown
  
-    rq1, rq2, rq3, surprise = st.tabs(["RQ1 · partial albums", "RQ2 · diversity",
-                                       "RQ3 · genre weight", "surprise me"])
+    rq1, rq2, rq3, surprise = st.tabs(["Partial albums", "Diversity",
+                                       "Genre weight", "Surprise-Me!"])
     with rq1:
         overlap = summary_pivot(experiment_results["summary"], "stability", "top5_overlap")
         if overlap:
