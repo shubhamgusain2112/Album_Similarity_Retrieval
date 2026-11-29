@@ -67,14 +67,39 @@ PAGE_CSS = f"""
 .as-hero h1 .as-accent {{ color: {GREEN}; }}
 .as-hero p {{ color: #555555; margin: 0.5rem 0 0 0; font-size: 0.95rem; }}
 .as-muted {{ color: #555555; font-size: 0.85rem; }}
-.as-rank {{ color: {GREEN}; font-weight: 700; font-size: 1.25rem; }}
-.as-title {{ font-weight: 700; font-size: 1.02rem; }}
-.as-score {{ color: {GREEN}; font-weight: 700; font-size: 1.1rem; text-align: right; }}
-.as-score-label {{ color: #555555; font-size: 0.72rem; text-align: right; }}
-.as-tag {{ display: inline-block; border: 1px solid {GREEN}; color: {GREEN}; border-radius: 999px;
-          padding: 0 0.5rem; margin: 0.15rem 0.25rem 0 0; font-size: 0.75rem; }}
-</style>
-"""
+.as-meta {{ color: #555555; font-size: 0.8rem; margin-top: 0.2rem; overflow-wrap: anywhere; }}
+.as-title {{ font-weight: 700; font-size: 1.05rem; line-height: 1.3; overflow-wrap: anywhere; }}
+.as-tags {{ display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.55rem; }}
+.as-tag {{ border: 2px solid {GREEN}; color: {GREEN}; border-radius: 999px; padding: 0.1rem 0.6rem;
+          font-size: 0.72rem; line-height: 1.4; white-space: nowrap; }}
+.as-query {{ border: 2px solid {GREEN}; border-radius: 14px; padding: 1.3rem 1.5rem 1.2rem;
+            margin: 1.2rem 0 0.4rem 0; background: #ffffff; }}
+.as-eyebrow {{ color: {GREEN}; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em;
+              text-transform: uppercase; }}
+.as-query-title {{ font-size: 1.85rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em;
+                  margin: 0.25rem 0 0.15rem 0; overflow-wrap: anywhere; }}
+.as-stats {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1.1rem;
+            padding-top: 1rem; border-top: 2px solid #e2e8e4; }}
+.as-stat-value {{ font-size: 1.3rem; font-weight: 700; }}
+.as-stat-label {{ color: #555555; font-size: 0.74rem; margin-top: 0.1rem; }}
+.as-card {{ display: flex; align-items: stretch; gap: 1.1rem; border: 2px solid #d5ded8;
+           border-radius: 12px; padding: 0.95rem 1.15rem; margin: 0 0 0.65rem 0; background: #ffffff; }}
+.as-rank {{ flex: 0 0 2.4rem; display: flex; align-items: center; justify-content: center;
+           color: {GREEN}; font-weight: 700; font-size: 1.35rem; border-right: 2px solid #e2e8e4;
+           padding-right: 1rem; box-sizing: content-box; }}
+.as-card-body {{ flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; }}
+.as-card-score {{ flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center;
+                 align-items: flex-end; text-align: right; }}
+.as-score {{ color: {GREEN}; font-weight: 700; font-size: 1.2rem; }}
+.as-score-label {{ color: #555555; font-size: 0.7rem; }}
+.as-card-surprise {{ border: 2px dashed {GREEN}; }}
+.as-explain {{ margin-top: 0.55rem; color: #111111; }}
+@media (max-width: 640px) {{
+  .as-card {{ flex-wrap: wrap; }}
+  .as-card-score {{ flex-basis: 100%; align-items: flex-start; text-align: left; }}
+  .as-stats {{ grid-template-columns: 1fr; }}
+}}
+</style>"""
  
  
 # --- plain helpers (no Streamlit) ---------------------------------------------------
@@ -234,10 +259,58 @@ def _fmt(value, digits=3):
     return None if value is None else round(float(value), digits)
  
  
+def esc(text):
+    """HTML-escape, and neutralise $ and : so Streamlit's markdown never turns a title
+    into maths or an emoji shortcode."""
+    return html.escape(str(text)).replace("$", "&#36;").replace(":", "&#58;")
+
+
 def _tags(names):
-    return "".join(f'<span class="as-tag">{html.escape(n)}</span>' for n in names)
- 
- 
+    if not names:
+        return ""
+    return '<div class="as-tags">' + "".join(f'<span class="as-tag">{esc(n)}</span>' for n in names) + "</div>"
+
+
+def query_card_html(request, response, meta, percentile):
+    """The 'Your album' card as one HTML block: one element, so nothing can spill out."""
+    seed = "-" if request.track_setting == "full" else str(request.seed)
+    tags = _tags(meta["genre_names"]) or '<div class="as-meta">No genre labels</div>'
+    tip = ("Mean cosine distance of the tracks to the album average. Varied albums give "
+           "less stable results when only part of them is used.")
+    stats = (
+        f'<div class="as-stat"><div class="as-stat-value">{response.actual_track_count} of '
+        f'{meta["track_count"]}</div><div class="as-stat-label">tracks used</div></div>'
+        f'<div class="as-stat"><div class="as-stat-value">{esc(seed)}</div>'
+        '<div class="as-stat-label">seed</div></div>'
+        f'<div class="as-stat" title="{esc(tip)}"><div class="as-stat-value">{meta["diversity"]:.3f}</div>'
+        '<div class="as-stat-label">diversity</div>'
+        f'<div class="as-stat-label">more varied than {percentile:.0f}% of albums</div></div>')
+    return ('<div class="as-query"><div class="as-eyebrow">Your album</div>'
+            f'<div class="as-query-title">{esc(meta["title"] or "Untitled album")}</div>'
+            f'<div class="as-meta">Album {esc(request.query_album_id)} - Artist '
+            f'{esc(format_artists(meta["artist_ids"]) or "unknown")}</div>'
+            f'{tags}<div class="as-stats">{stats}</div></div>')
+
+
+def result_card_html(card, genre_mode):
+    """One result as a flex row: rank (centred vertically), details, score."""
+    shared = (f'<div class="as-meta">Shared genres: {esc(", ".join(card["shared_genres"]))}</div>'
+              if card["shared_genres"] else "")
+    if genre_mode:
+        genre_text = "-" if card["genre_score"] is None else f'{card["genre_score"]:.2f}'
+        score = (f'<div class="as-score">{card["final_score"]:.3f}</div>'
+                 f'<div class="as-score-label">final score</div>'
+                 f'<div class="as-score-label">audio {card["audio_similarity"]:.3f} - genre {genre_text}</div>')
+    else:
+        score = (f'<div class="as-score">{card["audio_similarity"]:.3f}</div>'
+                 '<div class="as-score-label">audio similarity</div>')
+    return (f'<div class="as-card"><div class="as-rank">#{card["rank"]}</div>'
+            f'<div class="as-card-body"><div class="as-title">{esc(card["title"])}</div>'
+            f'<div class="as-meta">Album {esc(card["album_id"])} - Artist {esc(card["artists"] or "unknown")}</div>'
+            f'{_tags(card["genres"])}{shared}</div>'
+            f'<div class="as-card-score">{score}</div></div>')
+
+
 # --- data loading -------------------------------------------------------------------
  
 def load_demo_data(config, project_root):
@@ -317,124 +390,193 @@ def _st():
     return st
  
  
+OPTION_DEFAULTS = {"opt_aggregation": "mean", "opt_genre_weight": None, "opt_exclude_same_artist": False}
+
+
+def _init_options(st, config, runtime):
+    """Search options live in plain session keys, not widget keys, so they survive the
+    options dialog closing (Streamlit drops the state of widgets that are not drawn)."""
+    if "opt_seed" not in st.session_state:
+        st.session_state["opt_seed"] = int(config.get("seed", 42))
+    for key, value in OPTION_DEFAULTS.items():
+        st.session_state.setdefault(key, value)
+    if st.session_state["opt_genre_weight"] is None:
+        st.session_state["opt_genre_weight"] = (float(runtime.get("default_genre_weight", 0.5))
+                                                if runtime.get("genre_available") else 0.0)
+
+
+def options_summary(setting, state):
+    parts = [state["opt_aggregation"]]
+    if setting != "full":
+        parts.append(f"seed {state['opt_seed']}")
+    if state["opt_genre_weight"]:
+        parts.append(f"genre weight {state['opt_genre_weight']:.2f}")
+    if state["opt_exclude_same_artist"]:
+        parts.append("same artist hidden")
+    return " - ".join(parts)
+
+
 def render_query_controls(album_metadata, config):
-    """Render the centred search (name or genre text, genre tags, random album) and the
-    query settings; return a RetrievalRequest, or None until an album is chosen.
- 
-    config["runtime"] (set by build_app) carries genres (genres.csv rows) and whether
-    genre weighting is available; without it the weight is fixed at 0.0.
-    """
+    """Render the search (name first, then genre tags with Random) and the track-count
+    control; return a RetrievalRequest, or None until an album is chosen."""
     st = _st()
     runtime = config.get("runtime", {})
     genre_rows = runtime.get("genres", [])
     tree = genre_tree(genre_rows)
     options = genre_options(album_metadata, genre_rows)
     option_label = {genre_id: f"{name} ({count})" for genre_id, name, count in options}
- 
-    # Drop stored tags that are no longer offered (e.g. after the data changed): Streamlit
-    # rejects widget values outside the options, and the summary line needs their names.
-    if "genre_tags" in st.session_state:
-        st.session_state["genre_tags"] = [g for g in st.session_state["genre_tags"] if g in option_label]
-    selected_genres = st.multiselect(
-        "Genre tags", [genre_id for genre_id, _, _ in options], key="genre_tags",
-        format_func=lambda g: option_label.get(g, g), placeholder="Filter by genre tags (optional)",
-        label_visibility="collapsed")
-    candidates = filter_albums(album_metadata, selected_genres, tree)
-    current = st.session_state.get("query_album")
-    if current is not None and current not in album_metadata:
-        st.session_state["query_album"] = current = None
-    shown = candidates if current is None or current in candidates else [current] + candidates
- 
+    state = st.session_state
+    _init_options(st, config, runtime)
+
+    # Drop stored tags that are no longer offered: Streamlit rejects widget values
+    # outside the options, and the summary line needs their names.
+    if "genre_tags" in state:
+        state["genre_tags"] = [g for g in state["genre_tags"] if g in option_label]
+    if state.get("query_album") is not None and state["query_album"] not in album_metadata:
+        state["query_album"] = None
+
+    def album_genre_tags(album_id):
+        return [g for g in album_metadata[album_id]["genre_ids"] if g in option_label]
+
+    def on_album_change():
+        if state.get("query_album") is not None:
+            state["genre_tags"] = album_genre_tags(state["query_album"])
+            state["genre_tags_from_album"] = True
+
+    def on_tags_change():
+        state["genre_tags_from_album"] = False
+
     def pick_random():
-        pool = filter_albums(album_metadata, st.session_state.get("genre_tags", []), tree)
+        pool = filter_albums(album_metadata, state.get("genre_tags", []), tree)
         if pool:
-            st.session_state["query_album"] = random.choice(pool)
- 
-    search_col, random_col = st.columns([5, 1], vertical_alignment="bottom")
-    with search_col:
-        # Only pass index=None on first load: once "random" has set the value through
-        # session_state, also passing a default makes Streamlit show a warning.
-        first_load = {} if "query_album" in st.session_state else {"index": None}
-        st.selectbox("Search", shown, key="query_album", **first_load,
-                     format_func=lambda a: album_label(a, album_metadata[a]),
-                     placeholder="Search albums by name or genre", label_visibility="collapsed")
+            state["query_album"] = random.choice(pool)
+            on_album_change()
+
+    # Tags copied from the selected album only steer Random; tags picked by hand also
+    # narrow the search, so typing another album's name never comes up empty.
+    tags = state.get("genre_tags", [])
+    tags_narrow_search = bool(tags) and not state.get("genre_tags_from_album", False)
+    searchable = filter_albums(album_metadata, tags if tags_narrow_search else [], tree)
+    current = state.get("query_album")
+    shown = searchable if current is None or current in searchable else [current] + searchable
+
+    first_load = {} if "query_album" in state else {"index": None}
+    st.selectbox("Search", shown, key="query_album", on_change=on_album_change, **first_load,
+                 format_func=lambda a: album_label(a, album_metadata[a]),
+                 placeholder="Search albums by name or genre", label_visibility="collapsed")
+
+    tags_col, random_col = st.columns([5, 1], vertical_alignment="bottom")
+    with tags_col:
+        selected_genres = st.multiselect(
+            "Genre tags", [genre_id for genre_id, _, _ in options], key="genre_tags",
+            on_change=on_tags_change, format_func=lambda g: option_label.get(g, g),
+            placeholder="Filter by genre tags (optional)", label_visibility="collapsed")
+    pool = filter_albums(album_metadata, selected_genres, tree)
     with random_col:
-        st.button("Random", on_click=pick_random, disabled=not candidates,
-                  help="Pick a random album (within the selected genre tags).")
-    tag_note = f" tagged {', '.join(option_label[g].rsplit(' (', 1)[0] for g in selected_genres)}" \
-        if selected_genres else ""
-    st.markdown(f'<div class="as-muted" style="text-align:center">{len(candidates)} albums{html.escape(tag_note)}'
-                "</div>", unsafe_allow_html=True)
- 
-    album_id = st.session_state.get("query_album")
+        st.button("Random", on_click=pick_random, disabled=not pool, width="stretch",
+                  help="Pick a random album with any of the genre tags shown.")
+    if selected_genres:
+        names = ", ".join(option_label[g].rsplit(" (", 1)[0] for g in selected_genres)
+        source = "this album's genres" if state.get("genre_tags_from_album") else "your tags"
+        note = f"Random picks from {len(pool)} albums tagged {names} ({source})"
+    else:
+        note = f"{len(pool)} albums"
+    st.markdown(f'<div class="as-muted" style="text-align:center">{esc(note)}</div>', unsafe_allow_html=True)
+
+    album_id = state.get("query_album")
     if album_id is None:
         return None
     track_count = album_metadata[album_id]["track_count"]
     allowed = available_settings(track_count)
-    if st.session_state.get("track_setting") not in allowed:
-        st.session_state["track_setting"] = "full"
- 
+    if state.get("track_setting") not in allowed:
+        state["track_setting"] = "full"
+
     st.markdown("**How many tracks should be used?**")
-    setting = st.segmented_control("How many tracks should be used?", allowed, key="track_setting",
-                                   format_func=SETTING_LABELS.get, label_visibility="collapsed")
+    tracks_col, options_col = st.columns([5, 1.4], vertical_alignment="center")
+    with tracks_col:
+        setting = st.segmented_control("How many tracks should be used?", allowed, key="track_setting",
+                                       format_func=SETTING_LABELS.get, label_visibility="collapsed")
     setting = setting or "full"     # clicking the selected option again clears it
-    note = setting_caption(setting, track_count)
+    with options_col:
+        if st.button("More options", width="stretch"):
+            open_options_dialog(album_id, setting, runtime)
+    note = f"{setting_caption(setting, track_count)} - {options_summary(setting, state)}"
     if "five" not in allowed:
-        note += " · 5 tracks needs an album with at least 5"
+        note += " - 5 tracks needs an album with at least 5"
     st.caption(note)
- 
+
     genre_available = runtime.get("genre_available", False)
-    with st.expander("more options"):
-        left, right = st.columns(2)
-        with left:
-            seed = st.number_input("sampling seed", min_value=0, value=int(config.get("seed", 42)), step=1,
-                                   disabled=setting == "full", key="seed",
-                                   help="Which tracks get picked. Same seed, same tracks.")
-            aggregation = st.radio("album vector", ("mean", "medoid"), horizontal=True, key="aggregation",
-                                   help="Mean averages the tracks; medoid uses the most typical single track.")
-        with right:
-            default_weight = float(runtime.get("default_genre_weight", 0.5)) if genre_available else 0.0
-            weight = st.slider("genre weight", 0.0, 1.0, default_weight, 0.05, key="genre_weight",
-                               disabled=not genre_available, help="0 = sound only, 1 = genre labels only.")
-            exclude = st.toggle("hide albums by the same artist", key="exclude_same_artist")
-        if not genre_available:
-            st.caption("Genre weighting turns on once the full retrieval module is in place; "
-                       "results are currently sound-only.")
- 
     return RetrievalRequest(
-        query_album_id=album_id, aggregation=aggregation, track_setting=setting, seed=int(seed),
-        genre_weight=float(weight if genre_available else 0.0), top_k=int(config.get("top_k", 5)),
-        exclude_same_artist=bool(exclude))
- 
- 
+        query_album_id=album_id, aggregation=state["opt_aggregation"], track_setting=setting,
+        seed=int(state["opt_seed"]),
+        genre_weight=float(state["opt_genre_weight"] if genre_available else 0.0),
+        top_k=int(config.get("top_k", 5)), exclude_same_artist=bool(state["opt_exclude_same_artist"]))
+
+
+_DIALOGS = {}
+
+
+def open_options_dialog(album_id, setting, runtime):
+    """Open the More options window. st.dialog needs Streamlit at decoration time, so the
+    decorated function is built on first use (per Streamlit module, for the tests)."""
+    st = _st()
+    if id(st) not in _DIALOGS:
+        _DIALOGS[id(st)] = st.dialog("More options", width="medium")(_options_dialog_body)
+    _DIALOGS[id(st)](album_id, setting, runtime)
+
+
+def _options_dialog_body(album_id, setting, runtime):
+    st = _st()
+    state = st.session_state
+    genre_available = runtime.get("genre_available", False)
+    st.markdown("**Search settings**")
+    left, right = st.columns(2)
+    with left:
+        seed = st.number_input("Sampling seed", min_value=0, value=int(state["opt_seed"]), step=1,
+                               key="dlg_seed", disabled=setting == "full",
+                               help="Which tracks get picked. Same seed, same tracks. "
+                                    "Not used for the full album.")
+        aggregation = st.radio("Album vector", ("mean", "medoid"), horizontal=True, key="dlg_aggregation",
+                               index=("mean", "medoid").index(state["opt_aggregation"]),
+                               format_func=str.capitalize,
+                               help="Mean averages the tracks; medoid uses the most typical single track.")
+    with right:
+        weight = st.slider("Genre weight", 0.0, 1.0, float(state["opt_genre_weight"]), 0.05,
+                           key="dlg_genre_weight", disabled=not genre_available,
+                           help="0 = sound only, 1 = genre labels only.")
+        exclude = st.toggle("Hide albums by the same artist", value=bool(state["opt_exclude_same_artist"]),
+                            key="dlg_exclude_same_artist")
+    if not genre_available:
+        st.caption("Genre weighting turns on once the full retrieval module is in place; "
+                   "results are currently sound-only.")
+    state.update(opt_seed=int(seed), opt_aggregation=aggregation,
+                 opt_genre_weight=float(weight), opt_exclude_same_artist=bool(exclude))
+
+    st.divider()
+    strategy = render_surprise_controls({"runtime": runtime})
+    if strategy:
+        state["surprise_run"] = {"album_id": album_id, "strategy": strategy}
+        st.rerun()
+    st.divider()
+    if st.button("Done", type="primary", width="stretch"):
+        st.rerun()
+
+
 def render_query_details(request, response, album_metadata):
     """Display the query album, actual tracks, seed, diversity, and missing-label warnings;
     update the page and return None."""
     st = _st()
     meta = album_metadata[request.query_album_id]
     percentile = diversity_percentile(meta["diversity"], [m["diversity"] for m in album_metadata.values()])
-    with st.container(border=True):
-        st.markdown(f'<div class="as-muted">your album</div>'
-                    f'<div class="as-title">{html.escape(meta["title"] or "Untitled album")}</div>'
-                    f'<div class="as-muted">album {html.escape(request.query_album_id)} · artist '
-                    f'{html.escape(format_artists(meta["artist_ids"]) or "unknown")}</div>'
-                    f'<div>{_tags(meta["genre_names"]) or "<span class=as-muted>no genre labels</span>"}</div>',
-                    unsafe_allow_html=True)
-        cols = st.columns(3)
-        cols[0].metric("tracks used", f"{response.actual_track_count} of {meta['track_count']}")
-        cols[1].metric("seed", "-" if request.track_setting == "full" else str(request.seed))
-        cols[2].metric("diversity", f"{meta['diversity']:.3f}",
-                       help=f"Mean cosine distance of tracks to the album average. More varied than "
-                            f"{percentile:.0f}% of albums. Varied albums give less stable results "
-                            "when only part of them is used.")
-        with st.expander(f"track IDs used ({response.actual_track_count})"):
-            st.write(", ".join(response.selected_track_ids))
+    st.markdown(query_card_html(request, response, meta, percentile), unsafe_allow_html=True)
+    with st.expander(f"Track IDs used ({response.actual_track_count})"):
+        st.write(", ".join(response.selected_track_ids))
     if not meta["has_genres"]:
         st.warning("This album has no genre labels, so its genre score is unavailable.")
     for warning in response.warnings:
         st.warning(warning)
- 
- 
+
+
 def render_results(response, album_metadata):
     """Display Top-K, audio/genre/fusion scores, and shared genres; join metadata only by
     album_id and return None."""
@@ -444,48 +586,30 @@ def render_results(response, album_metadata):
         st.info("No candidate albums matched these settings.")
         return
     genre_mode = any(card["genre_score"] is not None for card in cards)
-    for card in cards:
-        with st.container(border=True):
-            rank_col, body_col, score_col = st.columns([0.7, 6, 1.8], vertical_alignment="center")
-            rank_col.markdown(f'<div class="as-rank">#{card["rank"]}</div>', unsafe_allow_html=True)
-            shared = (f'<div class="as-muted">shared: {html.escape(", ".join(card["shared_genres"]))}</div>'
-                      if card["shared_genres"] else "")
-            body_col.markdown(
-                f'<div class="as-title">{html.escape(card["title"])}</div>'
-                f'<div class="as-muted">album {html.escape(card["album_id"])} · artist '
-                f'{html.escape(card["artists"] or "unknown")}</div>'
-                f'<div>{_tags(card["genres"])}</div>{shared}', unsafe_allow_html=True)
-            if genre_mode:
-                genre_text = "-" if card["genre_score"] is None else f'{card["genre_score"]:.2f}'
-                score_html = (f'<div class="as-score">{card["final_score"]:.3f}</div>'
-                              f'<div class="as-score-label">final · audio {card["audio_similarity"]:.3f}'
-                              f' · genre {genre_text}</div>')
-            else:
-                score_html = (f'<div class="as-score">{card["audio_similarity"]:.3f}</div>'
-                              '<div class="as-score-label">audio similarity</div>')
-            score_col.markdown(score_html, unsafe_allow_html=True)
- 
- 
+    st.markdown("".join(result_card_html(card, genre_mode) for card in cards), unsafe_allow_html=True)
+
+
 def render_surprise_controls(config):
-    """Render the Surprise button and strategy selector; return None before a click, otherwise
-    surprise_a or surprise_b. Do not silently choose an undecided default."""
+    """Render the Surprise strategy selector and button; return None before a click,
+    otherwise surprise_a or surprise_b. Do not silently choose an undecided default."""
     st = _st()
     runtime = config.get("runtime", {})
-    st.markdown("#### surprise me")
+    st.markdown("**Surprise me**")
     if not runtime.get("surprise_available", False):
-        st.caption("Surprise Me will be available once the full retrieval module is in place.")
+        st.caption("Finds an album that sounds close but carries different genre labels. "
+                   "Available once the full retrieval module is in place.")
         return None
     default = runtime.get("default_strategy")
     options = list(STRATEGY_LABELS)
-    strategy = st.radio("strategy", options, horizontal=True, key="surprise_strategy",
+    strategy = st.radio("Strategy", options, horizontal=True, key="dlg_surprise_strategy",
                         format_func=STRATEGY_LABELS.get,
                         index=options.index(default) if default in options else None)
-    clicked = st.button("surprise me", type="primary", disabled=strategy is None)
+    clicked = st.button("Surprise me", disabled=strategy is None, width="stretch")
     if strategy is None:
         st.caption("Pick a strategy first; neither is the default until the team chooses one.")
     return strategy if clicked and strategy else None
- 
- 
+
+
 def render_surprise_result(response, album_metadata):
     """Display the Surprise recommendation and cross-modal explanation, or explain an empty
     result; return None."""
@@ -496,15 +620,18 @@ def render_surprise_result(response, album_metadata):
         return
     pick = response.results[0]
     meta = album_metadata.get(pick.album_id, {})
-    with st.container(border=True):
-        st.markdown(f'<div class="as-title">{html.escape(meta.get("title") or "Untitled album")}</div>'
-                    f'<div class="as-muted">album {html.escape(pick.album_id)}</div>'
-                    f'<div>{_tags(meta.get("genre_names", []))}</div>', unsafe_allow_html=True)
-        st.write(surprise_explanation(pick))
-        if pick.surprise_score is not None:
-            st.caption(f"surprise score {pick.surprise_score:.3f}")
- 
- 
+    score = "" if pick.surprise_score is None else (
+        f'<div class="as-card-score"><div class="as-score">{pick.surprise_score:.3f}</div>'
+        '<div class="as-score-label">surprise score</div></div>')
+    st.markdown(
+        '<div class="as-card as-card-surprise"><div class="as-card-body">'
+        f'<div class="as-title">{esc(meta.get("title") or "Untitled album")}</div>'
+        f'<div class="as-meta">Album {esc(pick.album_id)}</div>'
+        f'{_tags(meta.get("genre_names", []))}'
+        f'<div class="as-meta as-explain">{esc(surprise_explanation(pick))}</div>'
+        f'</div>{score}</div>', unsafe_allow_html=True)
+
+
 def render_experiment_summary(experiment_results):
     """Display existing experiment plots and summaries, reporting missing data without
     rerunning experiments; return None."""
@@ -616,14 +743,20 @@ def build_app(config, project_root):
                 render_query_details(request, response, data["album_metadata"])
                 st.markdown(f"#### top {request.top_k} similar albums")
                 render_results(response, data["album_metadata"])
-            st.divider()
-            strategy = render_surprise_controls(runtime_config)
-            if strategy:
+            surprise = st.session_state.get("surprise_run")
+            if surprise and surprise["album_id"] != request.query_album_id:
+                st.session_state["surprise_run"] = surprise = None
+            if surprise:
+                head, clear = st.columns([5, 1], vertical_alignment="center")
+                head.markdown(f"#### Surprise pick ({STRATEGY_LABELS[surprise['strategy']]})")
+                if clear.button("Clear", width="stretch"):
+                    st.session_state["surprise_run"] = None
+                    st.rerun()
                 surprise_request = RetrievalRequest(
                     query_album_id=request.query_album_id, aggregation=request.aggregation,
                     track_setting=request.track_setting, seed=request.seed,
                     genre_weight=request.genre_weight, top_k=1,
-                    exclude_same_artist=request.exclude_same_artist, mode=strategy)
+                    exclude_same_artist=request.exclude_same_artist, mode=surprise["strategy"])
                 try:
                     render_surprise_result(backend.retrieve(surprise_request, data["artifacts"],
                                                             data["retrieval_config"]), data["album_metadata"])
@@ -670,4 +803,3 @@ def main(argv=None):
  
 if __name__ == "__main__":
     main()
- 

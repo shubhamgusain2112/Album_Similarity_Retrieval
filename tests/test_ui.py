@@ -1,3 +1,4 @@
+import sys
 import types
 from contextlib import contextmanager
 
@@ -35,49 +36,74 @@ class FakeStreamlit:
         prefix = self.prefix or (self.context[-1] if self.context else "")
         self.log.append((prefix + name, args, kwargs))
 
-    def _widget(self, name, label, value, key):
+    def _widget(self, name, label, value, key, **kw):
         if key is not None:
             value = self.session_state.setdefault(key, value)
-        self._record(name, label, value=value)
+        self._record(name, label, value=value, key=key, **kw)
         return value
+
+    def dialog(self, title, **kw):
+        def decorate(body):
+            def run(*args, **kwargs):
+                self._record("dialog", title, **kw)
+                self.context.append(f"dialog:{title}.")
+                try:
+                    return body(*args, **kwargs)
+                finally:
+                    self.context.pop()
+            return run
+        return decorate
+
+    def widget(self, label, name=None):
+        """Last recorded widget (or button) with this label."""
+        return next(c for c in reversed(self.log) if c[1] and c[1][0] == label
+                    and (name is None or c[0].split(".")[-1] == name))
+
+    def change(self, label, value):
+        """What a user edit does: store the new value, then run the widget's on_change."""
+        _, _, kw = self.widget(label)
+        self.session_state[kw["key"]] = value
+        if kw.get("on_change"):
+            kw["on_change"]()
 
     def selectbox(self, label, options, index=0, key=None, format_func=str, **kw):
         options = list(options)
         for option in options:
             format_func(option)                     # labels must render for every option
-        value = self._widget("selectbox", label, options[index] if options and index is not None else None, key)
+        value = self._widget("selectbox", label, options[index] if options and index is not None else None, key,
+                             on_change=kw.get("on_change"), options=options)
         assert value is None or value in options, f"{label}: value {value!r} not among options"
         self.log[-1][2]["index_passed"] = "index" in kw or index != 0
         return value
 
     def radio(self, label, options, index=0, key=None, format_func=str, **kw):
         options = list(options)
-        return self._widget("radio", label, None if index is None else options[index], key)
+        return self._widget("radio", label, None if index is None else options[index], key, **kw)
 
     def slider(self, label, min_value, max_value, value, step=None, key=None, **kw):
-        return self._widget("slider", label, value, key)
+        return self._widget("slider", label, value, key, **kw)
 
     def number_input(self, label, min_value=None, value=0, step=None, key=None, **kw):
-        return self._widget("number_input", label, value, key)
+        return self._widget("number_input", label, value, key, **kw)
 
     def checkbox(self, label, value=False, key=None, **kw):
         return self._widget("checkbox", label, value, key)
 
     def toggle(self, label, value=False, key=None, **kw):
-        return self._widget("toggle", label, value, key)
+        return self._widget("toggle", label, value, key, **kw)
 
     def multiselect(self, label, options, default=None, key=None, format_func=str, **kw):
         options = list(options)
         for option in options:
             format_func(option)
-        return self._widget("multiselect", label, list(default or []), key)
+        return self._widget("multiselect", label, list(default or []), key, on_change=kw.get("on_change"),
+                            options=options)
 
     def segmented_control(self, label, options, default=None, key=None, format_func=str, **kw):
         options = list(options)
         for option in options:
             format_func(option)
-        value = self._widget("segmented_control", label, default, key)
-        self.log[-1][2]["options"] = options
+        value = self._widget("segmented_control", label, default, key, options=options)
         return value
 
     def container(self, **kw):
@@ -85,11 +111,15 @@ class FakeStreamlit:
 
     def button(self, label, **kw):
         self._record("button", label, **kw)
-        return self.clicks.get(label, False) and not kw.get("disabled", False)
+        clicked = self.clicks.get(label, False) and not kw.get("disabled", False)
+        if clicked and kw.get("on_click"):
+            kw["on_click"]()
+        return clicked
 
     def columns(self, spec, **kw):
         n = spec if isinstance(spec, int) else len(spec)
-        return [self._child(f"col{i}.") for i in range(n)]
+        parent = self.prefix or (self.context[-1] if self.context else "")   # nest like Streamlit
+        return [self._child(f"{parent}col{i}.") for i in range(n)]
 
     def tabs(self, labels):
         return [self._child(f"tab:{label}.") for label in labels]
@@ -252,61 +282,199 @@ def test_experiment_results_missing_is_none(tmp_path):
     assert ui.load_experiment_results(tmp_path / "nothing") is None
 
 
+# --- cards -------------------------------------------------------------------------
+
+from html.parser import HTMLParser
+
+
+class Tree(HTMLParser):
+    """Checks that the HTML is balanced and records each element's ancestors."""
+
+    def __init__(self):
+        super().__init__()
+        self.stack, self.found = [], []
+
+    def handle_starttag(self, tag, attrs):
+        classes = dict(attrs).get("class", "")
+        self.found.append((classes, [c for _, c in self.stack]))
+        self.stack.append((tag, classes))
+
+    def handle_endtag(self, tag):
+        assert self.stack and self.stack[-1][0] == tag, f"unbalanced </{tag}>"
+        self.stack.pop()
+
+
+def parse(markup):
+    tree = Tree()
+    tree.feed(markup)
+    tree.close()
+    assert not tree.stack, "unclosed tags"
+    return tree.found
+
+
+CARD = {"rank": 2, "album_id": "20", "title": "A <b>$5</b> deal: live", "artists": "3",
+        "genres": ["Rock", "Jazz"], "shared_genres": ["Jazz"], "audio_similarity": 0.91,
+        "genre_score": 0.5, "final_score": 0.7}
+
+
+def test_result_card_keeps_tags_inside_and_rank_first():
+    found = parse(ui.result_card_html(CARD, genre_mode=True))
+    assert found[0][0] == "as-card"
+    assert found[1] == ("as-rank", ["as-card"])                              # rank is the first column
+    tags = [ancestors for classes, ancestors in found if classes == "as-tag"]
+    assert len(tags) == 2 and all("as-card" in a and "as-card-body" in a for a in tags)
+
+
+def test_result_card_escapes_titles_for_html_and_markdown():
+    markup = ui.result_card_html(CARD, genre_mode=False)
+    assert "<b>" not in markup and "$" not in markup and "deal:" not in markup
+    assert "&lt;b&gt;" in markup and "audio similarity" in markup
+
+
+def test_query_card_has_big_title_tags_and_three_stats():
+    request = RetrievalRequest(query_album_id="20", track_setting="three", seed=7)
+    response = RetrievalResponse("20", ["1", "2", "3"], 3, 0.1)
+    meta = {"title": "Blue", "artist_ids": ["4"], "genre_names": ["Jazz"], "track_count": 8, "diversity": 0.06}
+    markup = ui.query_card_html(request, response, meta, 63.0)
+    found = parse(markup)
+    assert ("as-query-title", ["as-query"]) in found
+    assert sum(1 for classes, _ in found if classes == "as-stat") == 3
+    assert "3 of 8" in markup and ">7<" in markup and "63%" in markup
+
+
+def test_esc_neutralises_markdown_specials():
+    assert ui.esc("$uicide: <x>") == "&#36;uicide&#58; &lt;x&gt;"
+
+
 # --- whole page ---------------------------------------------------------------------
 
-def test_first_load_shows_only_the_search(fake_st, project):
+def page_html(st):
+    return " ".join(str(c[1][0]) for c in st.calls("markdown"))
+
+
+def test_first_load_shows_search_then_genre_row(fake_st, project):
     ui.build_app(ui_config(), project)
     assert not fake_st.calls("error")
-    search = next(c for c in fake_st.calls("selectbox") if c[1][0] == "Search")
+    names = [c[0].split(".")[-1] for c in fake_st.log]
+    assert names.index("selectbox") < names.index("multiselect")             # name search first
+    search = fake_st.widget("Search", "selectbox")
     assert search[2]["value"] is None and search[2]["index_passed"]
-    assert not fake_st.calls("segmented_control")                 # settings appear after a pick
-    hero = [c for c in fake_st.calls("markdown") if "as-hero" in str(c[1])]
-    assert hero and "12 albums" in hero[0][1][0]
+    tags = fake_st.widget("Genre tags")
+    random_button = fake_st.widget("Random", "button")
+    assert tags[0].endswith("col0.multiselect") and random_button[0].endswith("col1.button")  # same row
+    assert random_button[2]["width"] == "stretch"                            # fills its column
+    assert not fake_st.calls("segmented_control")
 
 
-def test_app_renders_query_results_and_experiments(fake_st, project):
-    fake_st.session_state["query_album"] = "20"
+def test_selecting_an_album_fills_the_genre_filter(fake_st, project):
     ui.build_app(ui_config(), project)
-    assert not fake_st.calls("error")
-    search = next(c for c in fake_st.calls("selectbox") if c[1][0] == "Search")
-    assert not search[2]["index_passed"]                          # no default once state exists
-    cards = [c for c in fake_st.calls("markdown") if 'class="as-rank"' in str(c[1])]
-    assert len(cards) == 5
-    tracks = fake_st.calls("segmented_control")[0]
-    assert tracks[2]["options"] == ["one", "three", "five", "half", "full"] and tracks[2]["value"] == "full"
-    assert len(fake_st.calls("image")) == 5                       # RQ1 + RQ2 figures
-    tables = [c for c in fake_st.calls("markdown") if str(c[1][0]).startswith("| tracks used")]
-    assert tables                                                 # markdown tables, no index
-    texts = " ".join(str(c[1]) for c in fake_st.calls("caption") + fake_st.calls("info"))
-    assert "Surprise Me will be available" in texts and "Not run yet" in texts
-    assert next(c for c in fake_st.calls("slider"))[2]["value"] == 0.0   # genre fixed at 0
-
-
-def test_partial_setting_reaches_retrieve(fake_st, project):
-    fake_st.session_state.update({"query_album": "20", "track_setting": "five", "seed": 3})
+    fake_st.change("Search", "20")
+    assert fake_st.session_state["genre_tags"] == ["1"] and fake_st.session_state["genre_tags_from_album"]
+    fake_st.log.clear()
     ui.build_app(ui_config(), project)
-    assert not fake_st.calls("error")
-    metric = next(c for c in fake_st.calls("metric") if c[1][0] == "tracks used")
-    assert metric[1][1] == "5 of 6"
+    assert fake_st.widget("Genre tags")[2]["value"] == ["1"]
+    note = next(c for c in fake_st.calls("markdown") if "Random picks from" in str(c[1]))
+    assert "this album&#x27;s genres" in note[1][0] or "this album's genres" in note[1][0]
 
 
-def test_genre_tags_narrow_search_but_keep_current_album(fake_st, project, monkeypatch):
-    genres = [{"genre_id": "1", "name": "Rock", "parent_id": ""},
-              {"genre_id": "9", "name": "Folk", "parent_id": ""}]
+def test_album_genres_do_not_narrow_the_search_but_your_tags_do(fake_st, project, monkeypatch):
     real_load = ui.load_demo_data
 
     def load(cfg, root):
-        data = dict(real_load(cfg, root), genres=genres)
+        data = dict(real_load(cfg, root), genres=[{"genre_id": "1", "name": "Rock", "parent_id": ""},
+                                                   {"genre_id": "9", "name": "Folk", "parent_id": ""}])
         data["album_metadata"]["10"].update(genre_ids=["9"], genre_names=["Folk"])
         return data
     monkeypatch.setattr(ui, "load_demo_data", load)
-    fake_st.session_state.update({"query_album": "20", "genre_tags": ["9"]})
+    ui.build_app(ui_config(), project)
+    fake_st.change("Search", "20")                                             # filter becomes Rock
+    ui.build_app(ui_config(), project)
+    # all 12 albums stay searchable, although album 10 is not Rock
+    assert len(fake_st.widget("Search", "selectbox")[2]["options"]) == 12
+    assert fake_st.session_state["genre_tags_from_album"] is True
+    fake_st.change("Genre tags", ["9"])                                        # user picks Folk
+    assert fake_st.session_state["genre_tags_from_album"] is False
+    fake_st.log.clear()
+    ui.build_app(ui_config(), project)
+    note = next(c for c in fake_st.calls("markdown") if "Random picks from" in str(c[1]))
+    assert "1 albums tagged Folk (your tags)" in note[1][0]
+    assert fake_st.widget("Search", "selectbox")[2]["value"] == "20"         # kept although not Folk
+
+
+def test_random_picks_within_shown_tags_and_shows_its_genres(fake_st, project, monkeypatch):
+    ui.build_app(ui_config(), project)
+    fake_st.change("Genre tags", ["1"])
+    monkeypatch.setattr(ui.random, "choice", lambda pool: pool[-1])
+    fake_st.widget("Random", "button")[2]["on_click"]()
+    assert fake_st.session_state["query_album"] == "120"
+    assert fake_st.session_state["genre_tags"] == ["1"] and fake_st.session_state["genre_tags_from_album"]
+
+
+def test_app_renders_cards_and_experiments(fake_st, project):
+    fake_st.session_state["query_album"] = "20"
     ui.build_app(ui_config(), project)
     assert not fake_st.calls("error")
-    note = next(c for c in fake_st.calls("markdown") if "tagged" in str(c[1]))
-    assert "1 albums tagged Folk" in note[1][0]
-    search = next(c for c in fake_st.calls("selectbox") if c[1][0] == "Search")
-    assert search[2]["value"] == "20"                               # kept although not Folk
+    assert not fake_st.widget("Search", "selectbox")[2]["index_passed"]
+    html_ = page_html(fake_st)
+    assert html_.count('class="as-card"') == 5 and 'class="as-query"' in html_
+    parse(next(str(c[1][0]) for c in fake_st.calls("markdown") if 'class="as-card"' in str(c[1])))
+    tracks = fake_st.calls("segmented_control")[0]
+    assert tracks[2]["options"] == ["one", "three", "five", "half", "full"] and tracks[2]["value"] == "full"
+    assert fake_st.widget("More options", "button")
+    assert not fake_st.calls("dialog") and not fake_st.calls("expander:more options")
+    assert len(fake_st.calls("image")) == 5
+    assert any(str(c[1][0]).startswith("| tracks used") for c in fake_st.calls("markdown"))
+
+
+def test_partial_setting_and_saved_seed_reach_retrieve(fake_st, project):
+    fake_st.session_state.update({"query_album": "20", "track_setting": "five", "opt_seed": 3})
+    ui.build_app(ui_config(), project)
+    assert not fake_st.calls("error")
+    assert "5 of 6" in page_html(fake_st) and ">3<" in page_html(fake_st)
+    caption = next(c for c in fake_st.calls("caption") if "uses 5 of 6 tracks" in str(c[1]))
+    assert "seed 3" in caption[1][0]
+
+
+def test_more_options_opens_a_dialog_and_keeps_values(fake_st, project):
+    fake_st.session_state["query_album"] = "20"
+    fake_st.clicks["More options"] = True
+    ui.build_app(ui_config(), project)
+    assert fake_st.calls("dialog")
+    inside = [c for c in fake_st.log if c[0].startswith("dialog:")]
+    labels = {c[1][0] for c in inside if c[1]}
+    assert {"Sampling seed", "Album vector", "Genre weight", "Hide albums by the same artist"} <= labels
+    assert any("Surprise me" in str(c[1]) for c in inside)                  # surprise lives here
+    assert fake_st.widget("Genre weight")[2]["disabled"] is True            # baseline: sound only
+    # a change made in the dialog is saved under a key that survives the dialog closing
+    fake_st.session_state["dlg_aggregation"] = "medoid"
+    fake_st.session_state.pop("opt_aggregation")
+    fake_st.session_state["opt_aggregation"] = "mean"
+    ui.build_app(ui_config(), project)
+    assert fake_st.session_state["opt_aggregation"] == "medoid"
+
+
+def test_surprise_from_the_dialog_shows_on_the_page(fake_st, project, monkeypatch):
+    real_open = ev.open_backend
+
+    def open_with_fake(paths, root, choice="auto"):
+        _, artifacts, cfg = real_open(paths, root, "baseline")
+        return fake_full_backend(), artifacts, {"genre_weight": 0.5,
+                                                "surprise": {"default_strategy": "surprise_b"}}
+    monkeypatch.setattr(ev, "open_backend", open_with_fake)
+    fake_st.session_state["query_album"] = "20"
+    fake_st.clicks.update({"More options": True, "Surprise me": True})
+    ui.build_app(ui_config(), project)
+    assert fake_st.session_state["surprise_run"] == {"album_id": "20", "strategy": "surprise_b"}
+    assert fake_st.widget("Genre weight")[2]["value"] == 0.5
+    fake_st.clicks.clear()
+    fake_st.log.clear()
+    ui.build_app(ui_config(), project)
+    assert not fake_st.calls("error")
+    assert 'as-card-surprise' in page_html(fake_st)
+    assert any("Surprise pick (strategy B)" in str(c[1]) for c in fake_st.calls("markdown"))
+    fake_st.session_state["query_album"] = "30"                              # new album clears it
+    ui.build_app(ui_config(), project)
+    assert fake_st.session_state["surprise_run"] is None
 
 
 def test_stale_genre_tags_are_dropped(fake_st, project):
@@ -321,28 +489,9 @@ def test_track_setting_resets_when_album_is_too_short(fake_st, project):
     assert fake_st.session_state["track_setting"] == "full"
 
 
-def test_app_with_full_backend_enables_genre_and_surprise(fake_st, project, monkeypatch):
-    real_open = ev.open_backend
-
-    def open_with_fake(paths, root, choice="auto"):
-        _, artifacts, cfg = real_open(paths, root, "baseline")
-        return fake_full_backend(), artifacts, {"genre_weight": 0.5,
-                                                "surprise": {"default_strategy": "surprise_b"}}
-    monkeypatch.setattr(ev, "open_backend", open_with_fake)
-    fake_st.session_state["query_album"] = "20"
-    fake_st.clicks["surprise me"] = True
-    ui.build_app(ui_config(), project)
-    assert not fake_st.calls("error")
-    assert next(c for c in fake_st.calls("slider"))[2]["value"] == 0.5
-    assert fake_st.session_state["surprise_strategy"] == "surprise_b"
-    scores = [c for c in fake_st.calls("markdown") if "as-score-label" in str(c[1])]
-    assert scores and "genre" in scores[0][1][0]                   # fused-score layout
-    assert any("Album" in str(c[1]) for c in fake_st.calls("markdown") if "as-title" in str(c[1]))
-
-
 def test_surprise_needs_an_explicit_strategy(fake_st):
     config = {"runtime": {"surprise_available": True, "default_strategy": None}}
-    fake_st.clicks["surprise me"] = True
+    fake_st.clicks["Surprise me"] = True
     assert ui.render_surprise_controls(config) is None          # no strategy -> button disabled
 
 

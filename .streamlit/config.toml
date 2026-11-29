@@ -10,7 +10,7 @@ primaryColor = "#15803d"             # green: buttons, sliders, selected states 
 backgroundColor = "#ffffff"          # white
 secondaryBackgroundColor = "#f3f6f4" # near-white with a faint green tint: inputs, cards
 textColor = "#111111"                # black
-# Monospaced font from Google Fonts: JetBrains Mono, then Courier Prime, then the
+# Monospaced font from Google Fonts: Ubuntu Mono, then Courier Prime, then the
 # system monospace font if Google Fonts cannot be reached (e.g. offline).
 font = "'Ubuntu Mono':https://fonts.googleapis.com/css2?family=Ubuntu+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap, 'Courier Prime', monospace"
 codeFont = "'Ubuntu Mono':https://fonts.googleapis.com/css2?family=Ubuntu+Mono:wght@400;700&display=swap, 'Courier Prime', monospace"
