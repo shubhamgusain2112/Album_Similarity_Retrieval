@@ -4,19 +4,19 @@ import math
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
-
+ 
 import numpy as np
-
+ 
 from album_similarity.contracts import SCHEMA_VERSION, TABLE_COLUMNS, RetrievalRequest
 from album_similarity.representation import _sort_id, build_sampling_plan
 from album_similarity.utils import load_config, run_module, write_table
-
+ 
 TOP_K = 5
 SETTING_ORDER = ("one", "three", "five", "half", "full")
 SURPRISE_STRATEGIES = ("surprise_a", "surprise_b")
 EXPERIMENTS = ("stability", "diversity", "weight_sensitivity", "surprise_comparison")
-
-
+ 
+ 
 @dataclass(frozen=True)
 class Backend:
     """A retrieval implementation: retrieve(request, artifacts, config) -> RetrievalResponse
@@ -25,31 +25,31 @@ class Backend:
     retrieve: Callable
     query_vector: Callable
     supports_genre_and_surprise: bool
-
-
+ 
+ 
 def baseline_backend():
     from album_similarity import baseline
     return Backend(baseline.NAME, baseline.retrieve, baseline.build_query_representation, False)
-
-
+ 
+ 
 def shared_backend():
     from album_similarity import retrieval
     return Backend("shared_retrieval", retrieval.retrieve, retrieval.build_query_representation, True)
-
-
+ 
+ 
 # --- metrics ------------------------------------------------------------------------
-
+ 
 def compute_stability(partial_response, full_response, partial_vector, full_vector):
     """Return top5_overlap and embedding_cosine; raise ValueError for fewer than five
     candidates so the experiment can record a skipped case.
-
+ 
     Args:
         partial_response: RetrievalResponse produced using a partial query album.
         full_response: Full-query RetrievalResponse using the same candidates and exclusion
             rules.
         partial_vector: [D] embedding constructed from the sampled query tracks.
         full_vector: [D] embedding constructed from every usable query track.
-
+ 
     Returns:
         {"top5_overlap": |top5 partial ∩ top5 full| / 5 in {0, .2, ..., 1},
          "embedding_cosine": cosine between the two query vectors}
@@ -68,16 +68,16 @@ def compute_stability(partial_response, full_response, partial_vector, full_vect
         "top5_overlap": len(partial_ids & full_ids) / TOP_K,
         "embedding_cosine": float(np.clip(a @ b / norms, -1.0, 1.0)),
     }
-
-
+ 
+ 
 def compute_ranking_consistency(partial_ids, full_ids):
     """Take two ranked album ID lists; return rank correlation on shared candidates, or None
     when fewer than two are shared.
-
+ 
     Args:
         partial_ids: Ranked candidate album IDs returned for the partial query.
         full_ids: Ranked candidate album IDs returned for the full query.
-
+ 
     Returns:
         Spearman's rho in [-1, 1] over the albums both lists contain, comparing their
         order in each list; None when fewer than two albums are shared.
@@ -94,10 +94,10 @@ def compute_ranking_consistency(partial_ids, full_ids):
     full_order = {album: rank for rank, album in enumerate(a for a in full_ids if a in shared_set)}
     d_squared = sum((rank - full_order[album]) ** 2 for rank, album in enumerate(shared))
     return 1.0 - 6.0 * d_squared / (n * (n * n - 1))
-
-
+ 
+ 
 # --- experiments --------------------------------------------------------------------
-
+ 
 def select_query_albums(album_ids, config):
     """All albums, or a deterministic hash-ranked subset of max_query_albums."""
     limit = config.get("max_query_albums")
@@ -107,35 +107,35 @@ def select_query_albums(album_ids, config):
         raise ValueError("max_query_albums must be null or a positive integer")
     ranked = sorted(album_ids, key=lambda a: hashlib.sha256(f"{config['seed']}|{a}".encode()).hexdigest())
     return sorted(ranked[:limit], key=_sort_id)
-
-
+ 
+ 
 def _ids(response, k=TOP_K):
     return [result.album_id for result in response.results[:k]]
-
-
+ 
+ 
 def _base_request(config, album_id, aggregation):
     return RetrievalRequest(
         query_album_id=album_id, aggregation=aggregation, track_setting="full",
         seed=config["seed"], genre_weight=float(config.get("primary_stability_genre_weight", 0.0)),
         top_k=TOP_K, exclude_same_artist=bool(config.get("exclude_same_artist", False)))
-
-
+ 
+ 
 def run_stability_experiment(config, artifacts, backend=None, retrieval_config=None, progress=None):
     """Compare repeated partial-query retrieval with a full reference using identical
     candidates; return stability records and skip reasons.
-
+ 
     Args:
         config: Configuration dictionary for this workflow or operation.
         artifacts: Reusable retrieval artifacts dictionary; treat it as read-only.
         backend: Retrieval Backend; defaults to the audio-only baseline.
         retrieval_config: Config passed through to retrieve().
         progress: Optional callable(str) for progress messages.
-
+ 
     Returns:
         (rows, skipped). rows follow the stability table plus a ranking_consistency field
         (kept in memory for the summary; not a contract column). Partial and full queries
         share exclusion rules, so their candidate sets are identical by construction.
-
+ 
     Raises:
         RuntimeError: The backend sampled different tracks than the sampling plan, i.e.
             retrieve() does not follow the shared seed convention.
@@ -150,7 +150,7 @@ def run_stability_experiment(config, artifacts, backend=None, retrieval_config=N
         plan_by_album.setdefault(row["album_id"], []).append(row)
     skipped = [{"experiment": "stability", "album_id": u["album_id"], "track_setting": u["setting"],
                 "reason": u["reason"]} for u in unavailable]
-
+ 
     rows = []
     for aggregation in config["aggregations"]:
         for done, album_id in enumerate(albums, start=1):
@@ -191,8 +191,8 @@ def run_stability_experiment(config, artifacts, backend=None, retrieval_config=N
             if progress and (done % 500 == 0 or done == len(albums)):
                 progress(f"stability [{aggregation}] {done}/{len(albums)} albums")
     return rows, skipped
-
-
+ 
+ 
 def _spearman(x, y):
     """(rho, p) via scipy when available; p is None without scipy or for constant input."""
     x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
@@ -206,8 +206,8 @@ def _spearman(x, y):
         rx = np.argsort(np.argsort(x)).astype(float)
         ry = np.argsort(np.argsort(y)).astype(float)
         return float(np.corrcoef(rx, ry)[0, 1]), None
-
-
+ 
+ 
 def _album_means(stability_rows, metric):
     """{(aggregation, setting): {album_id: mean of metric over repeats}} skipping None."""
     sums = {}
@@ -218,20 +218,20 @@ def _album_means(stability_rows, metric):
         key = (row["aggregation"], row["track_setting"])
         sums.setdefault(key, {}).setdefault(row["album_id"], []).append(float(value))
     return {key: {a: float(np.mean(v)) for a, v in albums.items()} for key, albums in sums.items()}
-
-
+ 
+ 
 def _std(values):
     return float(np.std(values, ddof=1)) if len(values) >= 2 else None
-
-
+ 
+ 
 def analyze_diversity_stability(stability_rows, config):
     """Aggregate repeats per album before analyzing diversity; return correlations, groups,
     methods, and sample sizes.
-
+ 
     Args:
         stability_rows: Stability table records containing per-album repeated observations.
         config: Configuration dictionary for this workflow or operation.
-
+ 
     Returns:
         JSON-serializable dict: methods, tertile_cutpoints, correlations (per aggregation
         and partial setting), groups (low/mid/high diversity), confounds, sample_sizes.
@@ -244,14 +244,14 @@ def analyze_diversity_stability(stability_rows, config):
                    if "valid_track_count" in row}
     if not diversity:
         return {"methods": [], "correlations": [], "groups": [], "sample_sizes": {}, "confounds": {}}
-
+ 
     album_list = sorted(diversity, key=_sort_id)
     cut_low, cut_high = (float(q) for q in np.quantile([diversity[a] for a in album_list], [1 / 3, 2 / 3]))
-
+ 
     def tertile(album):
         value = diversity[album]
         return "low" if value <= cut_low else ("mid" if value <= cut_high else "high")
-
+ 
     correlations, groups = [], []
     for (aggregation, setting) in sorted(overlap, key=lambda k: (k[0], SETTING_ORDER.index(k[1]))):
         if setting == "full":
@@ -274,7 +274,7 @@ def analyze_diversity_stability(stability_rows, config):
                 "mean_embedding_cosine": float(np.mean(co)) if co else None, "std_embedding_cosine": _std(co),
                 f"share_overlap_at_least_{threshold}": float(np.mean([v >= threshold for v in ov])) if ov else None,
             })
-
+ 
     confound_rho, confound_p = _spearman([diversity[a] for a in album_list if a in track_count],
                                          [track_count[a] for a in album_list if a in track_count])
     return {
@@ -302,8 +302,8 @@ def analyze_diversity_stability(stability_rows, config):
         },
         "sample_sizes": {"albums": len(album_list), "stability_rows": len(stability_rows)},
     }
-
-
+ 
+ 
 def _coverage(stability_rows, overlap):
     """Per partial setting: albums where the setting selects every track, and mean album
     overlap with and without them."""
@@ -325,8 +325,8 @@ def _coverage(stability_rows, overlap):
                     "mean_top5_overlap_excluding_whole_album": float(np.mean(rest)) if rest else None,
                     "n_albums_excluding_whole_album": len(rest)})
     return out
-
-
+ 
+ 
 def compare_aggregations(stability_rows):
     """RQ1: paired album-level comparison of medoid vs mean per partial setting."""
     try:
@@ -352,12 +352,12 @@ def compare_aggregations(stability_rows):
                         "wilcoxon_p_value": p})
     return {"method": "Wilcoxon signed-rank test on album-level means, medoid minus mean.",
             "comparisons": out}
-
-
+ 
+ 
 def run_weight_experiment(config, artifacts, backend=None, retrieval_config=None):
     """Sweep genre weights with other conditions fixed; return weight_sensitivity records and
     skip reasons.
-
+ 
     Each album/aggregation is queried with the full album at every weight in ascending
     order; top5_overlap_previous compares each weight's top-5 with the previous weight's.
     """
@@ -393,12 +393,12 @@ def run_weight_experiment(config, artifacts, backend=None, retrieval_config=None
                 })
                 previous = (weight, ids)
     return rows, skipped
-
-
+ 
+ 
 def run_surprise_experiment(config, artifacts, backend=None, retrieval_config=None):
     """Compare surprise_a/b, retaining empty cases and qualitative evaluation fields; return
     surprise_comparison records and skip reasons.
-
+ 
     Uses the first configured aggregation and the full album. top_k is the number of
     albums, so candidate_count is how many candidates pass the strategy's filter;
     the recommendation is the top-ranked one. evaluation_note is "no_candidates" for
@@ -426,10 +426,10 @@ def run_surprise_experiment(config, artifacts, backend=None, retrieval_config=No
                 "evaluation_note": "" if top else "no_candidates",
             })
     return rows, []
-
-
+ 
+ 
 # --- summary ------------------------------------------------------------------------
-
+ 
 def _summarize(rows, experiment, group_of, metrics):
     groups = {}
     for row in rows:
@@ -447,12 +447,12 @@ def _summarize(rows, experiment, group_of, metrics):
                             "count": len(per_album), "mean": float(np.mean(per_album)),
                             "std": _std(per_album)})
     return out
-
-
+ 
+ 
 def summarize_results(experiment_results):
     """Aggregate within albums before producing cross-album summary records; use ddof=1 for std
     and leave it empty for fewer than two observations.
-
+ 
     Groups: stability "<aggregation>/<setting>"; weight "<aggregation>/w=<weight>";
     surprise "<strategy>". count is the number of albums.
     """
@@ -471,17 +471,17 @@ def summarize_results(experiment_results):
                      ("has_recommendation", "candidate_count", "audio_similarity_raw",
                       "genre_score", "surprise_score"))
     )
-
-
+ 
+ 
 # --- plots --------------------------------------------------------------------------
 # Reference palette (dataviz skill): categorical slots 1-3 validate for all pairs, so
 # they are safe in scatter plots too; diversity tertiles use the sequential blue ramp.
-
+ 
 SERIES = {"mean": "#257de0", "medoid": "#f47230", "surprise_a": "#257de0", "surprise_b": "#f47230"}
 TERTILE = {"low": "#9dc8f7", "mid": "#338ced", "high": "#0f4a96"}
 INK, INK_2, GRID = "#191919", "#666666", "#e7e7e7"
-
-
+ 
+ 
 def _pyplot():
     import matplotlib
     matplotlib.use("Agg")
@@ -493,27 +493,39 @@ def _pyplot():
         "grid.color": GRID, "grid.linewidth": 0.8, "xtick.color": INK_2, "ytick.color": INK_2,
         "axes.spines.top": False, "axes.spines.right": False, "legend.frameon": False,
         "font.size": 10, "svg.hashsalt": "album-similarity",
-        "font.family": "Google Sans Code",
+        "font.family": _plot_font(),
     })
     return plt
-
-
+ 
+ 
+PLOT_FONTS = ("Google Sans Code", "JetBrains Mono", "DejaVu Sans Mono")
+ 
+ 
+def _plot_font():
+    """First of PLOT_FONTS installed on this computer. matplotlib only sees installed fonts
+    (not the app's web fonts) and warns for every text element when one is missing;
+    DejaVu Sans Mono ships with matplotlib, so there is always a monospaced match."""
+    from matplotlib import font_manager
+    installed = {font.name for font in font_manager.fontManager.ttflist}
+    return next((family for family in PLOT_FONTS if family in installed), "monospace")
+ 
+ 
 def _save(fig, path):
     path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(path, dpi=150, bbox_inches="tight", metadata={"Software": None})
     import matplotlib.pyplot as plt
     plt.close(fig)
     return path
-
-
+ 
+ 
 def _ci95(values):
     return 1.96 * np.std(values, ddof=1) / math.sqrt(len(values)) if len(values) >= 2 else 0.0
-
-
+ 
+ 
 def plot_stability(stability_rows, output_dir):
     """Plot retrieval stability against observed track count or fraction; return generated
     image paths.
-
+ 
     stability_by_setting.png: album-level mean (95% CI) per setting, one panel per metric.
     stability_by_fraction.png: top-5 overlap against the fraction of the album observed.
     """
@@ -524,7 +536,7 @@ def plot_stability(stability_rows, output_dir):
     paths = []
     settings = [s for s in SETTING_ORDER if any(r["track_setting"] == s for r in stability_rows)]
     aggregations = [a for a in ("mean", "medoid") if any(r["aggregation"] == a for r in stability_rows)]
-
+ 
     fig, axes = plt.subplots(1, 2, figsize=(10, 4), layout="constrained")
     for ax, metric, label in zip(axes, ("top5_overlap", "embedding_cosine"),
                                  ("Top-5 overlap with full album", "Cosine to full-album vector")):
@@ -543,7 +555,7 @@ def plot_stability(stability_rows, output_dir):
     fig.suptitle("How stable is retrieval when only part of the album is heard?",
                  color=INK, fontsize=12, x=0.01, ha="left")
     paths.append(_save(fig, output_dir / "stability_by_setting.png"))
-
+ 
     fig, ax = plt.subplots(figsize=(6.5, 4), layout="constrained")
     bins = np.linspace(0, 1, 11)
     for aggregation in aggregations:
@@ -569,12 +581,12 @@ def plot_stability(stability_rows, output_dir):
     ax.legend(loc="lower right")
     paths.append(_save(fig, output_dir / "stability_by_fraction.png"))
     return paths
-
-
+ 
+ 
 def plot_diversity(stability_rows, analysis, output_dir):
     """Plot album diversity scatter plots and grouped stability curves; return generated image
     paths.
-
+ 
     diversity_scatter_<agg>.png: one panel per partial setting, album diversity against
         album-mean top-5 overlap, with Spearman rho in the title.
     diversity_groups.png: mean top-5 overlap per setting for each diversity tertile.
@@ -590,7 +602,7 @@ def plot_diversity(stability_rows, analysis, output_dir):
               for c in analysis["correlations"] if c["metric"] == "top5_overlap"}
     partial = [s for s in SETTING_ORDER[:-1] if any(k[1] == s for k in overlap)]
     aggregations = sorted({k[0] for k in overlap})
-
+ 
     for aggregation in aggregations:
         fig, axes = plt.subplots(1, len(partial), figsize=(4 * len(partial), 3.6), sharey=True, squeeze=False, layout="constrained")
         for ax, setting in zip(axes[0], partial):
@@ -606,7 +618,7 @@ def plot_diversity(stability_rows, analysis, output_dir):
         fig.suptitle(f"Diversity vs stability ({aggregation} aggregation)",
                      color=INK, fontsize=12, x=0.01, ha="left")
         paths.append(_save(fig, output_dir / f"diversity_scatter_{aggregation}.png"))
-
+ 
     fig, axes = plt.subplots(1, len(aggregations), figsize=(5 * len(aggregations), 3.8),
                              sharey=True, squeeze=False, layout="constrained")
     cuts = analysis["tertile_cutpoints"]
@@ -630,8 +642,8 @@ def plot_diversity(stability_rows, analysis, output_dir):
     fig.suptitle("Stability by album diversity", color=INK, fontsize=12, x=0.01, ha="left")
     paths.append(_save(fig, output_dir / "diversity_groups.png"))
     return paths
-
-
+ 
+ 
 def plot_weight_sensitivity(weight_rows, output_dir):
     """Plot audio/genre consistency and ranking changes across weights; return generated image
     paths."""
@@ -656,8 +668,8 @@ def plot_weight_sensitivity(weight_rows, output_dir):
     axes[-1].legend(loc="lower right")
     fig.suptitle("Sensitivity to the genre weight", color=INK, fontsize=12, x=0.01, ha="left")
     return [_save(fig, Path(output_dir) / "weight_sensitivity.png")]
-
-
+ 
+ 
 def plot_surprise_comparison(surprise_rows, output_dir):
     """Compare cross-modal score distributions and candidate availability for strategies A and
     B; return generated image paths."""
@@ -683,8 +695,8 @@ def plot_surprise_comparison(surprise_rows, output_dir):
     axes[1].set_title("Queries with at least one candidate", loc="left")
     fig.suptitle("Surprise Me - strategy A vs B", color=INK, fontsize=12, x=0.01, ha="left")
     return [_save(fig, Path(output_dir) / "surprise_comparison.png")]
-
-
+ 
+ 
 def plot_results(experiment_results, output_dir):
     """Coordinate plot functions and return all generated image paths without recomputing
     retrieval."""
@@ -693,10 +705,10 @@ def plot_results(experiment_results, output_dir):
                              experiment_results.get("analysis", {}).get("diversity", {}), output_dir)
             + plot_weight_sensitivity(experiment_results.get("weight_sensitivity", []), output_dir)
             + plot_surprise_comparison(experiment_results.get("surprise_comparison", []), output_dir))
-
-
+ 
+ 
 # --- orchestration ------------------------------------------------------------------
-
+ 
 def _validate_config(config):
     unknown = [e for e in config.get("experiments", []) if e not in EXPERIMENTS]
     if unknown or not config.get("experiments"):
@@ -708,8 +720,8 @@ def _validate_config(config):
     if not 0.0 <= float(config.get("primary_stability_genre_weight", 0.0)) <= 1.0:
         raise ValueError("primary_stability_genre_weight must be in [0, 1]")
     select_query_albums([], config)
-
-
+ 
+ 
 def run_experiments(config, artifacts, backend=None, retrieval_config=None, progress=None):
     """Coordinate stability, diversity, weight, and surprise experiments; return contracted
     tables, analysis, and skipped cases."""
@@ -733,27 +745,27 @@ def run_experiments(config, artifacts, backend=None, retrieval_config=None, prog
         results["surprise_comparison"], results["skipped"] = rows, results["skipped"] + skipped
     results["summary"] = summarize_results(results)
     return results
-
-
+ 
+ 
 def _sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
+ 
+ 
 def _project(rows, table):
     return [{column: row[column] for column in TABLE_COLUMNS[table]} for row in rows]
-
-
+ 
+ 
 def save_experiment_results(results, config, output_dir):
     """Write the config snapshot, metric CSV files, analysis.json, and manifest; return the
     manifest dictionary."""
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     files = []
-
+ 
     def dump(name, payload):
         (output_dir / name).write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         files.append(name)
-
+ 
     dump("config.json", config)
     for table in ("stability", "weight_sensitivity", "surprise_comparison"):
         write_table(output_dir / f"{table}.csv", table, _project(results.get(table, []), table))
@@ -764,7 +776,7 @@ def save_experiment_results(results, config, output_dir):
     dump("skipped.json", results.get("skipped", []))
     for figure in results.get("figures", []):
         files.append(Path(figure).relative_to(output_dir).as_posix())
-
+ 
     skipped_by = {}
     for item in results.get("skipped", []):
         skipped_by[item["experiment"]] = skipped_by.get(item["experiment"], 0) + 1
@@ -780,13 +792,13 @@ def save_experiment_results(results, config, output_dir):
     }
     (output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return manifest
-
-
+ 
+ 
 def load_backend(config, project_root):
     """Return (backend, artifacts, retrieval_config) following config['retrieval_backend']."""
     return open_backend(config["paths"], project_root, config.get("retrieval_backend", "auto"))
-
-
+ 
+ 
 def open_backend(paths, project_root, choice="auto"):
     """Shared by evaluation and the UI. paths needs representation_dir, prepared_dir,
     embeddings_dir, and optionally retrieval_config. choice: auto | shared | baseline."""
@@ -812,8 +824,8 @@ def open_backend(paths, project_root, choice="auto"):
     artifacts = load_baseline_artifacts(root / paths["representation_dir"], root / paths["prepared_dir"],
                                         root / paths["embeddings_dir"])
     return baseline_backend(), artifacts, retrieval_config
-
-
+ 
+ 
 def _check_matches_representation(config, manifest):
     """The experiment regenerates the sampling plan; it must be the one that was saved."""
     rep = manifest.get("config", {})
@@ -827,8 +839,8 @@ def _check_matches_representation(config, manifest):
     missing = set(config["aggregations"]) - set(rep.get("aggregations", []))
     if missing:
         raise ValueError(f"aggregations {sorted(missing)} were not built by the representation run")
-
-
+ 
+ 
 def run_pipeline(config, project_root):
     """Run experiments from the CLI: explicitly load artifacts, call shared retrieval and
     experiment functions, save results and plots, and return the manifest."""
@@ -849,16 +861,16 @@ def run_pipeline(config, project_root):
     print(f"skipped: {manifest['skipped_by_experiment']}")
     print(f"written to: {config['paths']['output_dir']}")
     return manifest
-
-
+ 
+ 
 def main(argv=None):
     """The sole CLI entry point; supports --config, --help, and --check-config.
-
+ 
     Args:
         argv: Command-line argument list, or None to use the process arguments.
     """
     return run_module("evaluation", run_pipeline, argv)
-
-
+ 
+ 
 if __name__ == "__main__":
     main()

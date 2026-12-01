@@ -372,6 +372,110 @@ def test_spacing_below_pool_note_and_centred_album_title_only():
     assert "text-align" not in rule(".as-query")
 
 
+DATASET = {
+    "quality_report": {"metadata_track_count": 25000, "audio_valid_track_count": 22528,
+                       "prepared_album_count": 3397, "genre_vocabulary_count": 163},
+    "extraction": {"model_name": "m-a-p/MERT-v1-95M", "num_tracks": 22528, "successful_tracks": 22514,
+                   "failed_tracks": 14, "sample_rate": 24000, "embedding_shape": [22528, 768],
+                   "extraction_time_seconds": 4565.77},
+    "adapted": {"retained_track_count": 22514, "embedding_shape": [22514, 768]},
+    "representation": {"counts": {"eligible_albums": 3393, "excluded_albums": 4},
+                       "diversity_summary": {"min": 0.004, "median": 0.06, "mean": 0.063, "max": 0.27}},
+}
+
+
+def test_pipeline_steps_follow_the_reports_in_order():
+    steps = ui.pipeline_steps(DATASET)
+    assert [count for count, _, _ in steps] == [25000, 22528, 3397, 22514, 3393]
+    assert "14 failed" in steps[3][2] and "4 dropped" in steps[4][2]
+
+
+def test_pipeline_steps_skip_missing_reports():
+    steps = ui.pipeline_steps({"extraction": DATASET["extraction"]})
+    assert [count for count, _, _ in steps] == [22528, 22514]   # audio count falls back to extraction
+
+
+def test_track_count_buckets_and_top_genres():
+    meta = {str(i): {"track_count": n, "genre_names": g} for i, (n, g) in enumerate(
+        [(3, ["Rock"]), (4, ["Rock", "Pop"]), (7, ["Jazz"]), (25, ["Rock"]), (12, ["Pop", "Pop"])])}
+    assert dict(ui.track_count_buckets(meta)) == {"3": 1, "4": 1, "5": 0, "6-8": 1, "9-12": 1, "13-20": 0, "21+": 1}
+    assert ui.top_genres(meta, n=2) == [("Rock", 3), ("Pop", 2)]   # an album counts once per genre
+
+
+def test_dataset_figures_are_three_pngs():
+    meta = {str(i): {"track_count": 3 + i % 30, "genre_names": ["Rock"] if i % 2 else ["Jazz", "Pop"],
+                     "diversity": 0.01 * (1 + i % 20)} for i in range(60)}
+    figures = ui.dataset_figures(meta)
+    assert sorted(figures) == ["diversity", "top_genres", "tracks_per_album"]
+    assert all(png.startswith(b"\x89PNG") and len(png) > 5000 for png in figures.values())
+
+
+def test_dataset_figures_handle_an_empty_catalogue():
+    assert ui.dataset_figures({}) == {}
+
+
+def test_data_tab_renders_from_reports(fake_st, project):
+    fake_st.session_state["query_album"] = "20"
+    ui.build_app(ui_config(), project)
+    assert not fake_st.calls("error")
+    data_calls = [c for c in fake_st.log if c[0].startswith("tab:Data.")]
+    text = " ".join(str(c[1]) for c in data_calls if c[0].split(".")[-1] != "image")
+    assert "Free Music Archive" in text and "From download to search index" in text
+    images = [c for c in data_calls if c[0].endswith("image")]
+    assert len(images) == 3 and all(c[1][0].startswith(b"\x89PNG") for c in images)
+    titles = [c[1][0] for c in data_calls if 'class="as-section' in str(c[1])]
+    assert len(titles) >= 5
+    assert "12 albums" not in text and ">12<" in text                       # tile: 12 albums
+    assert "ISMIR 2017" in text
+
+
+def test_tabs_are_search_data_results(fake_st, project):
+    ui.build_app(ui_config(), project)
+    first_seen = []
+    for name, _, _ in fake_st.log:
+        top = name.split(".")[0]
+        if top.startswith("tab:") and top not in first_seen:
+            first_seen.append(top)
+    assert first_seen[:3] == ["tab:Search", "tab:Data", "tab:Experiment Results"]
+
+
+def test_selected_album_details_centred_and_stats_balanced():
+    request = RetrievalRequest(query_album_id="20", track_setting="three", seed=7)
+    response = RetrievalResponse("20", ["1", "2", "3"], 3, 0.1)
+    meta = {"title": "Blue", "artist_ids": ["4"], "genre_names": ["Jazz"], "track_count": 8, "diversity": 0.06}
+    found = parse(ui.query_card_html(request, response, meta, 63.0))
+    assert ("as-meta as-query-meta", ["as-query"]) in found
+    css = ui.PAGE_CSS.replace("{{", "{").replace("}}", "}")
+    assert ".as-query-meta { text-align: center; }" in css and ".as-query .as-stat { text-align: center; }" in css
+
+
+def test_top_tabs_spaced_wider_than_experiment_tabs():
+    css = ui.PAGE_CSS.replace("{{", "{").replace("}}", "}")
+    assert '[data-testid="stTabs"] [role="tablist"] { gap: 2.5rem; }' in css
+    assert '[data-testid="stTabs"] [data-testid="stTabs"] [role="tablist"] { gap: 1.5rem; }' in css
+
+
+def test_data_tab_text_is_muted_and_tiles_centred(fake_st, project):
+    fake_st.session_state["query_album"] = "20"
+    ui.build_app(ui_config(), project)
+    data_html = " ".join(str(c[1][0]) for c in fake_st.log if c[0].startswith("tab:Data.") and c[1])
+    assert data_html.count("as-data-text") >= 4                           # intro, steps, bars, diversity
+    css = ui.PAGE_CSS.replace("{{", "{").replace("}}", "}")
+    assert ".as-data-tiles .as-stat { text-align: center; }" in css
+
+
+def test_sections_and_figures_are_spaced_out(fake_st, project):
+    ui.build_app(ui_config(), project)
+    css = ui.PAGE_CSS.replace("{{", "{").replace("}}", "}")
+    assert "margin: 2.6rem 0 0.7rem 0" in css[css.index(".as-section {"):].split("}", 1)[0]
+    results = [c for c in fake_st.log if c[0].startswith(("tab:Partial albums", "tab:Diversity",
+                                                          "tab:Genre weight", "tab:Surprise-Me!"))]
+    assert any(c[0].endswith("image") for c in results)
+    for i, call in enumerate(results):                               # a gap before every figure
+        if call[0].endswith("image"):
+            assert 'class="as-gap"' in str(results[i - 1][1])
+
+
 def test_esc_neutralises_markdown_specials():
     assert ui.esc("$uicide: <x>") == "&#36;uicide&#58; &lt;x&gt;"
 
@@ -452,7 +556,7 @@ def test_app_renders_cards_and_experiments(fake_st, project):
     assert tracks[2]["options"] == ["one", "three", "five", "half", "full"] and tracks[2]["value"] == "full"
     assert fake_st.widget("More options", "button")
     assert not fake_st.calls("dialog") and not fake_st.calls("expander:more options")
-    assert len(fake_st.calls("image")) == 5
+    assert len([c for c in fake_st.calls("image") if not c[0].startswith("tab:Data.")]) == 5   # RQ1 + RQ2
     assert any(str(c[1][0]).startswith("| tracks used") for c in fake_st.calls("markdown"))
 
 

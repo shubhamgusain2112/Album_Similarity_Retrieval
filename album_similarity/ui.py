@@ -107,10 +107,31 @@ PAGE_CSS = f"""
   color: #9aa5a0; pointer-events: none; }}
 [data-testid="stTabs"] [data-testid="stTabs"] [data-testid="stTab"][aria-selected="true"],
 [data-testid="stTabs"] [data-testid="stTabs"] [data-testid="stTab"][data-selected] {{ background: {LIGHT_GREEN}; }}
+.as-data-tiles {{ border-width: 2px; margin-top: 0.5rem; }}
+.as-data-tiles .as-stats {{ margin-top: 0; padding-top: 0; border-top: none; }}
+.as-data-tiles .as-stat {{ text-align: center; }}
+.as-stats-4 {{ grid-template-columns: repeat(4, 1fr); }}
+.as-steps {{ display: flex; flex-direction: column; gap: 0.55rem; margin: 0.2rem 0 0.4rem 0; }}
+.as-step {{ display: flex; align-items: baseline; gap: 1rem; padding-left: 0.9rem; border-left: 3px solid {GREEN}; }}
+.as-step-count {{ flex: 0 0 5.5rem; text-align: right; color: {GREEN}; font-weight: 700; font-size: 1.1rem; }}
+.as-kv {{ display: grid; grid-template-columns: max-content 1fr; gap: 0.45rem 1.4rem; font-size: 0.88rem; }}
+.as-kv-key {{ color: {GREEN}; font-weight: 700; }}
+.as-query-meta {{ text-align: center; }}
+.as-query .as-stat {{ text-align: center; }}
+[data-testid="stTabs"] [role="tablist"] {{ gap: 2.5rem; }}
+.as-data-text {{ color: #555555; font-size: 0.9rem; line-height: 1.6; }}
+.as-data-text strong {{ color: #555555; }}
+.as-data-tiles {{ padding: 1.1rem 1.5rem; }}
+.as-section {{ font-weight: 700; font-size: 1.12rem; margin: 2.6rem 0 0.7rem 0; }}
+.as-section-first {{ margin-top: 0.8rem; }}
+.as-figure-note {{ margin: 0.3rem 0 0.4rem 0; }}
+.as-gap {{ height: 1.6rem; }}
+.as-gap-lg {{ height: 2.4rem; }}
+.as-data-tiles {{ margin: 1.4rem 0 0.4rem 0; }}
 @media (max-width: 640px) {{
   .as-card {{ flex-wrap: wrap; }}
   .as-card-score {{ flex-basis: 100%; align-items: flex-start; text-align: left; }}
-  .as-stats {{ grid-template-columns: 1fr; }}
+  .as-stats, .as-stats-4 {{ grid-template-columns: 1fr 1fr; }}
 }}
 </style>"""
  
@@ -300,7 +321,7 @@ def query_card_html(request, response, meta, percentile):
         f'<div class="as-stat-label">more varied than {percentile:.0f}% of albums</div></div>')
     return ('<div class="as-query"><div class="as-eyebrow">Selected album</div>'
             f'<div class="as-query-title">{esc(meta["title"] or "Untitled album")}</div>'
-            f'<div class="as-meta">Album {esc(request.query_album_id)} - Artist '
+            f'<div class="as-meta as-query-meta">Album {esc(request.query_album_id)} - Artist '
             f'{esc(format_artists(meta["artist_ids"]) or "unknown")}</div>'
             f'{tags}<div class="as-stats">{stats}</div></div>')
 
@@ -364,6 +385,8 @@ def load_demo_data(config, project_root):
         "retrieval_config": retrieval_config,
         "genres": genres,
         "album_metadata": album_metadata,
+        "dataset": load_dataset_info(root, paths),
+        "dataset_figures": dataset_figures(album_metadata),
         "experiment_results": _with_directory(load_experiment_results(root / paths["experiment_dir"]),
                                               paths["experiment_dir"]),
     }
@@ -375,6 +398,123 @@ def _with_directory(results, shown_path):
     return results
  
  
+def load_dataset_info(root, paths):
+    """The reports each pipeline step saved; any that are missing are None."""
+    def read(path):
+        path = Path(path)
+        return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+    embeddings_dir = Path(root) / paths["embeddings_dir"]
+    return {
+        "quality_report": read(Path(root) / paths["prepared_dir"] / "quality_report.json"),
+        "extraction": read(embeddings_dir.parent / "manifest.json"),
+        "adapted": read(embeddings_dir / "manifest.json"),
+        "representation": read(Path(root) / paths["representation_dir"] / "manifest.json"),
+    }
+
+
+def pipeline_steps(dataset):
+    """[(count, what it is, note)] from download to search index, skipping unknown steps."""
+    quality = dataset.get("quality_report") or {}
+    extraction = dataset.get("extraction") or {}
+    representation = (dataset.get("representation") or {}).get("counts", {})
+    steps = [
+        (quality.get("metadata_track_count"), "tracks in the FMA medium metadata", ""),
+        (quality.get("audio_valid_track_count") or extraction.get("num_tracks"),
+         "tracks with a readable audio file", "the others are missing or unreadable"),
+        (quality.get("prepared_album_count"), "albums with at least 3 such tracks", ""),
+        (extraction.get("successful_tracks"), "tracks turned into MERT embeddings",
+         f"{extraction['failed_tracks']} failed during extraction" if extraction.get("failed_tracks") else ""),
+        (representation.get("eligible_albums"), "albums in the search index",
+         f"{representation['excluded_albums']} dropped: fewer than 3 tracks left after failed extractions"
+         if representation.get("excluded_albums") else ""),
+    ]
+    return [step for step in steps if step[0] is not None]
+
+
+TRACK_BUCKETS = ((3, 3, "3"), (4, 4, "4"), (5, 5, "5"), (6, 8, "6-8"), (9, 12, "9-12"),
+                 (13, 20, "13-20"), (21, None, "21+"))
+
+
+def track_count_buckets(album_metadata):
+    """[(label, albums)] for the tracks-per-album chart."""
+    counts = [meta["track_count"] for meta in album_metadata.values()]
+    return [(label, sum(1 for c in counts if c >= low and (high is None or c <= high)))
+            for low, high, label in TRACK_BUCKETS]
+
+
+def top_genres(album_metadata, n=10):
+    """[(genre name, albums)] most common genre labels on albums, most first."""
+    counts = {}
+    for meta in album_metadata.values():
+        for name in set(meta["genre_names"]):
+            counts[name] = counts.get(name, 0) + 1
+    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))[:n]
+
+
+def dataset_figures(album_metadata):
+    """Three PNG figures of the albums, styled like the experiment figures (same matplotlib
+    setup, first series colour). Returns {name: png bytes}, or {} without matplotlib."""
+    try:
+        from album_similarity.evaluation import INK, INK_2, SERIES, _pyplot
+        plt = _pyplot()
+    except ModuleNotFoundError:
+        return {}
+    import io
+    blue = SERIES["mean"]
+    figures = {}
+
+    def finish(fig, name):
+        buffer = io.BytesIO()
+        fig.savefig(buffer, format="png", dpi=150, bbox_inches="tight", metadata={"Software": None})
+        plt.close(fig)
+        figures[name] = buffer.getvalue()
+
+    counts = [meta["track_count"] for meta in album_metadata.values()]
+    if counts:
+        cap = 25
+        xs = list(range(min(counts), cap + 1))
+        ys = [sum(1 for c in counts if (c == x if x < cap else c >= cap)) for x in xs]
+        fig, ax = plt.subplots(figsize=(9, 3.4), layout="constrained")
+        ax.bar(xs, ys, width=0.72, color=blue)
+        ax.set_xticks(xs[::2], [str(x) if x < cap else f"{cap}+" for x in xs[::2]])
+        ax.set_xlabel("Usable tracks on the album")
+        ax.set_ylabel("Albums")
+        ax.grid(axis="x", visible=False)
+        ax.set_title(f"Tracks per album (median {int(np.median(counts))}, "
+                     f"{sum(1 for c in counts if c >= cap)} albums with {cap} or more)", loc="left")
+        finish(fig, "tracks_per_album")
+
+    genres = top_genres(album_metadata, n=15)
+    if genres:
+        fig, ax = plt.subplots(figsize=(9, 0.32 * len(genres) + 0.9), layout="constrained")
+        names = [name for name, _ in genres][::-1]
+        values = [value for _, value in genres][::-1]
+        ax.barh(names, values, height=0.65, color=blue)
+        for y, value in enumerate(values):
+            ax.annotate(f"{value:,}", (value, y), xytext=(4, 0), textcoords="offset points",
+                        va="center", fontsize=8, color=INK_2)
+        ax.set_xlabel("Albums carrying the genre label (an album can have several)")
+        ax.grid(axis="y", visible=False)
+        ax.set_xlim(0, max(values) * 1.1)
+        ax.set_title(f"Most common genres (top {len(genres)})", loc="left")
+        finish(fig, "top_genres")
+
+    diversity = [meta["diversity"] for meta in album_metadata.values()]
+    if len(diversity) > 1:
+        median = float(np.median(diversity))
+        fig, ax = plt.subplots(figsize=(9, 3.4), layout="constrained")
+        ax.hist(diversity, bins=40, color=blue, edgecolor="white", linewidth=0.6)
+        ax.axvline(median, color=INK, linewidth=1.2, linestyle="--")
+        ax.annotate(f"median {median:.3f}", (median, 1), xycoords=("data", "axes fraction"),
+                    xytext=(6, -12), textcoords="offset points", fontsize=9, color=INK)
+        ax.set_xlabel("Album diversity (mean cosine distance of tracks to the album average)")
+        ax.set_ylabel("Albums")
+        ax.grid(axis="x", visible=False)
+        ax.set_title("How varied albums are", loc="left")
+        finish(fig, "diversity")
+    return figures
+
+
 def load_experiment_results(experiment_dir):
     """Summary, analysis, skipped cases, and figure paths, or None if never run."""
     experiment_dir = Path(experiment_dir)
@@ -560,8 +700,7 @@ def _options_dialog_body(album_id, setting, runtime):
         exclude = st.toggle("Hide albums by the same artist", value=bool(state["opt_exclude_same_artist"]),
                             key="dlg_exclude_same_artist")
     if not genre_available:
-        st.caption("Genre weighting turns on once the full retrieval module is in place; "
-                   "results are currently sound-only.")
+        st.caption("Genre weighting not yet implemented.")
     state.update(opt_seed=int(seed), opt_aggregation=aggregation,
                  opt_genre_weight=float(weight), opt_exclude_same_artist=bool(exclude))
 
@@ -607,17 +746,16 @@ def render_surprise_controls(config):
     otherwise surprise_a or surprise_b. Do not silently choose an undecided default."""
     st = _st()
     runtime = config.get("runtime", {})
-    st.markdown("**Surprise me**")
+    st.markdown("**Surprise-me**")
     if not runtime.get("surprise_available", False):
-        st.caption("Finds an album that sounds close but carries different genre labels. "
-                   "Available once the full retrieval module is in place.")
+        st.caption("Finds an album that sounds close but carries different genre labels.")
         return None
     default = runtime.get("default_strategy")
     options = list(STRATEGY_LABELS)
     strategy = st.radio("Strategy", options, horizontal=True, key="dlg_surprise_strategy",
                         format_func=STRATEGY_LABELS.get,
                         index=options.index(default) if default in options else None)
-    clicked = st.button("Surprise me", disabled=strategy is None, width="stretch")
+    clicked = st.button("Surprise-me", disabled=strategy is None, width="stretch")
     if strategy is None:
         st.caption("Pick a strategy first; neither is the default until the team chooses one.")
     return strategy if clicked and strategy else None
@@ -645,6 +783,98 @@ def render_surprise_result(response, album_metadata):
         f'</div>{score}</div>', unsafe_allow_html=True)
 
 
+def section_title(text, first=False):
+    """Heading with generous space above it, so sections don't run together."""
+    _st().markdown(f'<div class="as-section{" as-section-first" if first else ""}">{esc(text)}</div>',
+                   unsafe_allow_html=True)
+
+
+def render_data_overview(data):
+    """The Data tab: what the dataset is and what the pipeline kept from it."""
+    st = _st()
+    album_metadata = data["album_metadata"]
+    dataset = data.get("dataset") or {}
+    extraction = dataset.get("extraction") or {}
+    adapted = dataset.get("adapted") or {}
+    quality = dataset.get("quality_report") or {}
+    representation = dataset.get("representation") or {}
+
+    section_title("The dataset", first=True)
+    st.markdown(
+        '<div class="as-data-text">This project uses the <strong>medium subset of the Free Music '
+        "Archive (FMA)</strong>, an open research dataset of Creative Commons-licensed music: 25,000 "
+        "clips of 30 seconds, taken from the middle of each track, covering 16 top-level genres. "
+        "Every track belongs to an album, and the search works on whole albums rather than single "
+        "tracks.</div>", unsafe_allow_html=True)
+
+    artists = {a for meta in album_metadata.values() for a in meta["artist_ids"]}
+    genres_used = {g for meta in album_metadata.values() for g in meta["genre_ids"]}
+    tracks_used = adapted.get("retained_track_count") or sum(m["track_count"] for m in album_metadata.values())
+    vocabulary = quality.get("genre_vocabulary_count")
+    tiles = [(f"{len(album_metadata):,}", "albums"), (f"{tracks_used:,}", "tracks"),
+             (f"{len(artists):,}", "artists"),
+             (f"{len(genres_used):,}", f"genres (of {vocabulary})" if vocabulary else "genres")]
+    st.markdown('<div class="as-query as-data-tiles"><div class="as-stats as-stats-4">' + "".join(
+        f'<div class="as-stat"><div class="as-stat-value">{esc(v)}</div>'
+        f'<div class="as-stat-label">{esc(label)}</div></div>' for v, label in tiles) + "</div></div>",
+        unsafe_allow_html=True)
+
+    steps = pipeline_steps(dataset)
+    if steps:
+        section_title("From download to search index")
+        st.markdown('<div class="as-steps as-data-text">' + "".join(
+            f'<div class="as-step"><div class="as-step-count">{count:,}</div><div>{esc(what)}'
+            + (f'<div class="as-meta">{esc(note)}</div>' if note else "") + "</div></div>"
+            for count, what, note in steps) + "</div>", unsafe_allow_html=True)
+
+    if extraction:
+        section_title("Audio features")
+        hours = extraction.get("extraction_time_seconds")
+        shape = adapted.get("embedding_shape") or extraction.get("embedding_shape") or []
+        sample_rate = extraction.get("sample_rate")
+        rows = [
+            ("Model", f"{extraction.get('model_name', '-')} (pretrained, not fine-tuned)"),
+            ("Input", f"whole 30 s clip, mono, {sample_rate:,} Hz" if isinstance(sample_rate, int)
+             else "whole 30 s clip, mono"),
+            ("Per track", f"{shape[-1] if shape else '-'} numbers: the last layer, averaged over time"),
+            ("Per album", "mean of its track vectors, or its most typical track (medoid)"),
+        ]
+        if hours:
+            rows.append(("Extraction time", f"about {hours / 3600:.1f} hours for all tracks"))
+        st.markdown('<div class="as-kv as-data-text">' + "".join(
+            f'<div class="as-kv-key">{esc(k)}</div><div>{esc(v)}</div>' for k, v in rows) + "</div>",
+            unsafe_allow_html=True)
+
+    figures = data.get("dataset_figures") or {}
+    diversity = representation.get("diversity_summary")
+    captions = {
+        "tracks_per_album": ("Albums", "Most albums are short: every album needs at least 3 usable "
+                             "tracks, and only a few have 20 or more."),
+        "top_genres": ("Genres", "Genre labels come from FMA and are reused for genre similarity and "
+                       "Surprise-Me."),
+        "diversity": ("Diversity", "Diversity is the average distance of an album's tracks from the "
+                      "album's average sound. Values are small because MERT gives most tracks fairly "
+                      "similar vectors; what matters is how albums compare with each other."
+                      + (f" Range {diversity['min']:.3f} to {diversity['max']:.3f}." if diversity else "")),
+    }
+    if figures:
+        for name, (title, caption) in captions.items():
+            if name in figures:
+                section_title(title)
+                st.image(figures[name])
+                st.markdown(f'<div class="as-data-text as-figure-note">{esc(caption)}</div>',
+                            unsafe_allow_html=True)
+    else:
+        section_title("Figures")
+        st.info('Figures need matplotlib: python -m pip install -e ".[analysis]"')
+
+    st.markdown('<div class="as-gap-lg"></div>', unsafe_allow_html=True)
+    st.divider()
+    st.caption("Source: M. Defferrard, K. Benzi, P. Vandergheynst, X. Bresson, \"FMA: A Dataset for "
+               "Music Analysis\", ISMIR 2017. Data and code: https://github.com/mdeff/fma. "
+               "Each track keeps the Creative Commons license chosen by its artist.")
+
+
 def render_experiment_summary(experiment_results):
     """Display existing experiment plots and summaries, reporting missing data without
     rerunning experiments; return None."""
@@ -661,6 +891,7 @@ def render_experiment_summary(experiment_results):
         shown = False
         for name, caption in FIGURES[section]:
             if name in figures:
+                st.markdown('<div class="as-gap"></div>', unsafe_allow_html=True)
                 st.image(figures[name], caption=caption)
                 shown = True
         return shown
@@ -674,6 +905,7 @@ def render_experiment_summary(experiment_results):
                 [{"tracks used": SETTING_LABELS.get(s, s), **{a: f"{v:.3f}" for a, v in vals.items()}}
                  for s, vals in sorted(overlap.items(), key=lambda kv: SETTINGS.index(kv[0]))]))
             st.caption("Mean top-5 overlap with the full-album result (1.000 = identical).")
+            st.markdown('<div class="as-gap"></div>', unsafe_allow_html=True)
         show("rq1")
         coverage = experiment_results["analysis"].get("diversity", {}).get("coverage", [])
         for c in (c for c in coverage if c["albums_where_setting_is_whole_album"]):
@@ -692,6 +924,7 @@ def render_experiment_summary(experiment_results):
                  for c in correlations]))
             st.caption("Correlation between album diversity and top-5 overlap. Negative = varied "
                        "albums are less stable.")
+            st.markdown('<div class="as-gap"></div>', unsafe_allow_html=True)
         show("rq2")
     with rq3:
         if not show("rq3"):
@@ -741,7 +974,7 @@ def build_app(config, project_root):
         "default_strategy": surprise_cfg.get("default_strategy"),
     })
  
-    search_tab, results_tab = st.tabs(["Search", "Experiment Results"])
+    search_tab, results_tab, data_tab = st.tabs(["Search", "Experiment Results", "Data"])
     with search_tab:
         st.markdown('<div class="as-hero"><h1>Album Similarity</h1>'
                     f'<p>{len(data["album_metadata"])} albums - {html.escape(backend.name)}</p></div>', unsafe_allow_html=True)
@@ -754,7 +987,7 @@ def build_app(config, project_root):
                 response = None
             if response is not None:
                 render_query_details(request, response, data["album_metadata"])
-                st.markdown(f"#### top {request.top_k} similar albums")
+                st.markdown(f"#### Top {request.top_k} similar albums")
                 render_results(response, data["album_metadata"])
             surprise = st.session_state.get("surprise_run")
             if surprise and surprise["album_id"] != request.query_album_id:
@@ -775,6 +1008,8 @@ def build_app(config, project_root):
                                                             data["retrieval_config"]), data["album_metadata"])
                 except (ValueError, NotImplementedError) as exc:
                     st.error(f"Surprise failed: {exc}")
+    with data_tab:
+        render_data_overview(data)
     with results_tab:
         render_experiment_summary(data["experiment_results"])
     return None

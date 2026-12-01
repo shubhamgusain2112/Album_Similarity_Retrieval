@@ -360,3 +360,14 @@ def test_diversity_groups_plot_places_points_on_their_own_ticks(tmp_path, monkey
     results = ev.run_experiments(config(), catalogue())
     ev.plot_diversity(results["stability"], results["analysis"]["diversity"], tmp_path)
     assert plotted and all(xs == [0, 1, 2] for xs in plotted)   # one, three, half
+
+def test_plot_font_is_installed_so_matplotlib_never_warns(caplog):
+    import logging
+    plt = ev._pyplot()
+    assert plt.rcParams["font.family"][0] in ev.PLOT_FONTS
+    with caplog.at_level(logging.WARNING, logger="matplotlib.font_manager"):
+        fig, ax = plt.subplots()
+        ax.set_title("x")
+        fig.savefig(__import__("io").BytesIO(), format="png")
+        plt.close(fig)
+    assert not [r for r in caplog.records if "findfont" in r.getMessage()]
