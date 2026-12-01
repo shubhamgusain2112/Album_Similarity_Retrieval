@@ -418,14 +418,14 @@ def pipeline_steps(dataset):
     extraction = dataset.get("extraction") or {}
     representation = (dataset.get("representation") or {}).get("counts", {})
     steps = [
-        (quality.get("metadata_track_count"), "tracks in the FMA medium metadata", ""),
+        (quality.get("metadata_track_count"), "Total tracks in the metadata", ""),
         (quality.get("audio_valid_track_count") or extraction.get("num_tracks"),
-         "tracks with a readable audio file", "the others are missing or unreadable"),
-        (quality.get("prepared_album_count"), "albums with at least 3 such tracks", ""),
-        (extraction.get("successful_tracks"), "tracks turned into MERT embeddings",
+         "Total tracks with a readable audio file", "rest are missing or unreadable"),
+        (quality.get("prepared_album_count"), "Albums with at least 3 such tracks", ""),
+        (extraction.get("successful_tracks"), "Tracks turned into MERT embeddings",
          f"{extraction['failed_tracks']} failed during extraction" if extraction.get("failed_tracks") else ""),
-        (representation.get("eligible_albums"), "albums in the search index",
-         f"{representation['excluded_albums']} dropped: fewer than 3 tracks left after failed extractions"
+        (representation.get("eligible_albums"), "Albums in the search index",
+         f"{representation['excluded_albums']} dropped, fewer than 3 tracks left after failed extractions"
          if representation.get("excluded_albums") else ""),
     ]
     return [step for step in steps if step[0] is not None]
@@ -799,7 +799,7 @@ def render_data_overview(data):
     quality = dataset.get("quality_report") or {}
     representation = dataset.get("representation") or {}
 
-    section_title("The dataset", first=True)
+    section_title("FMA Dataset", first=True)
     st.markdown(
         '<div class="as-data-text">This project uses the <strong>medium subset of the Free Music '
         "Archive (FMA)</strong>, an open research dataset of Creative Commons-licensed music: 25,000 "
@@ -821,7 +821,7 @@ def render_data_overview(data):
 
     steps = pipeline_steps(dataset)
     if steps:
-        section_title("From download to search index")
+        section_title("Dataset Details")
         st.markdown('<div class="as-steps as-data-text">' + "".join(
             f'<div class="as-step"><div class="as-step-count">{count:,}</div><div>{esc(what)}'
             + (f'<div class="as-meta">{esc(note)}</div>' if note else "") + "</div></div>"
@@ -834,10 +834,10 @@ def render_data_overview(data):
         sample_rate = extraction.get("sample_rate")
         rows = [
             ("Model", f"{extraction.get('model_name', '-')} (pretrained, not fine-tuned)"),
-            ("Input", f"whole 30 s clip, mono, {sample_rate:,} Hz" if isinstance(sample_rate, int)
+            ("Input", f"whole 30s clip, mono, {sample_rate:,} Hz" if isinstance(sample_rate, int)
              else "whole 30 s clip, mono"),
-            ("Per track", f"{shape[-1] if shape else '-'} numbers: the last layer, averaged over time"),
-            ("Per album", "mean of its track vectors, or its most typical track (medoid)"),
+            ("Per track", f"{shape[-1] if shape else '-'} embeddings: the last layer, averaged over time"),
+            ("Per album", "mean of its track vectors, or its most representative track (medoid)"),
         ]
         if hours:
             rows.append(("Extraction time", f"about {hours / 3600:.1f} hours for all tracks"))
@@ -848,9 +848,9 @@ def render_data_overview(data):
     figures = data.get("dataset_figures") or {}
     diversity = representation.get("diversity_summary")
     captions = {
-        "tracks_per_album": ("Albums", "Most albums are short: every album needs at least 3 usable "
-                             "tracks, and only a few have 20 or more."),
-        "top_genres": ("Genres", "Genre labels come from FMA and are reused for genre similarity and "
+        "tracks_per_album": ("Albums", "Most albums are shorter, every album needs at least 3 usable "
+                             "tracks to be included, and only a few have 20 or more."),
+        "top_genres": ("Genres", "Genre labels are derived from FMA and are reused for genre similarity and "
                        "Surprise-Me."),
         "diversity": ("Diversity", "Diversity is the average distance of an album's tracks from the "
                       "album's average sound. Values are small because MERT gives most tracks fairly "
