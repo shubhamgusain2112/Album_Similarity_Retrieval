@@ -297,7 +297,7 @@ def query_card_html(request, response, meta, percentile):
         f'<div class="as-stat" title="{esc(tip)}"><div class="as-stat-value">{meta["diversity"]:.3f}</div>'
         '<div class="as-stat-label">diversity</div>'
         f'<div class="as-stat-label">more varied than {percentile:.0f}% of albums</div></div>')
-    return ('<div class="as-query"><div class="as-eyebrow">Your album</div>'
+    return ('<div class="as-query"><div class="as-eyebrow">Selected album</div>'
             f'<div class="as-query-title">{esc(meta["title"] or "Untitled album")}</div>'
             f'<div class="as-meta">Album {esc(request.query_album_id)} - Artist '
             f'{esc(format_artists(meta["artist_ids"]) or "unknown")}</div>'

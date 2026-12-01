@@ -10,10 +10,10 @@ primaryColor = "#15803d"             # green: buttons, sliders, selected states 
 backgroundColor = "#ffffff"          # white
 secondaryBackgroundColor = "#f3f6f4" # near-white with a faint green tint: inputs, cards
 textColor = "#111111"                # black
-# Monospaced font from Google Fonts: JetBrains Mono, then Courier Prime, then the
+# Monospaced font from Google Fonts: Google Sans Code, then Courier Prime, then the
 # system monospace font if Google Fonts cannot be reached (e.g. offline).
-font = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap, 'Courier Prime', monospace"
-codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap, 'Courier Prime', monospace"
+font = "'Google Sans Code':https://fonts.googleapis.com/css2?family=Google+Sans+Code:ital,wght@0,400;0,700;1,400;1,700&display=swap, 'Courier Prime', monospace"
+codeFont = "'Google Sans Code':https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@400;700&display=swap, 'Courier Prime', monospace"
 
 [client]
 toolbarMode = "minimal"

@@ -21,10 +21,10 @@
     "summary.csv": "90865bd538f13cde17053b5945a50c0cdfb9312f87f9c08f4af1c974f3940e62",
     "analysis.json": "727a1813c71f304b72e9e6d3324c6c9d7f113e9df8e2b00cc4260d3f91a52130",
     "skipped.json": "563c236bd29b9d45e00df8696bfa0a0fe65397ca19415468479bae64b933c3fe",
-    "figures/stability_by_setting.png": "b012ab73b60b38d811b7a66ba7af5e0cd1927d1a1f481b76872ab5033ab0716a",
-    "figures/stability_by_fraction.png": "dd670cf36a56eb2f166018e6aa7734fccb8aa7b95fe51058e3ce37c4480622aa",
-    "figures/diversity_scatter_mean.png": "9106455f4b2503fd874758f68ae4c673a1a55304211e9bf24d2188441982b237",
-    "figures/diversity_scatter_medoid.png": "2fc01aed74573dd2529d0a25887de5ddc03e4597b892cba5f9b26fa806e77022",
-    "figures/diversity_groups.png": "0d23da6ffcde36e877950df8ed209947e6c5d9b93e44887272c02c0aa5bc4357"
+    "figures/stability_by_setting.png": "f64105dc460be2efd3761c378367fba97ff0213788eb208f97385f18b6693c93",
+    "figures/stability_by_fraction.png": "4443a2ec0b7c28830eb1b345c197c6638f6f4953090a60ee58f05494bb739e14",
+    "figures/diversity_scatter_mean.png": "911501e37beb0d3f9d5b6bd9aa4dad2efe4d92951fb53638940065d1f46e4e6c",
+    "figures/diversity_scatter_medoid.png": "843a5c4e9f4fe6d3bc666d19b9d3e489d40198932cdb36d37f93f7e238b9f18a",
+    "figures/diversity_groups.png": "ffcc6ba37053888368d7e1500f4a104d3f3fc33a2ac467777618dc28c93ae7e2"
   }
 }

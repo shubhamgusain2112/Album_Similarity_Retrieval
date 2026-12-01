@@ -493,7 +493,7 @@ def _pyplot():
         "grid.color": GRID, "grid.linewidth": 0.8, "xtick.color": INK_2, "ytick.color": INK_2,
         "axes.spines.top": False, "axes.spines.right": False, "legend.frameon": False,
         "font.size": 10, "svg.hashsalt": "album-similarity",
-        "font.family": "JetBrains Mono",
+        "font.family": "Google Sans Code",
     })
     return plt
 
