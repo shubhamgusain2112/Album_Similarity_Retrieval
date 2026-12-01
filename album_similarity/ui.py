@@ -71,6 +71,7 @@ PAGE_CSS = f"""
 .as-hero h1 .as-accent {{ color: {GREEN}; }}
 .as-hero p {{ color: #555555; margin: 0.5rem 0 0 0; font-size: 0.95rem; }}
 .as-muted {{ color: #555555; font-size: 0.85rem; }}
+.as-pool-note {{ text-align: center; margin-bottom: 1.75rem; }}
 .as-meta {{ color: #555555; font-size: 0.8rem; margin-top: 0.2rem; overflow-wrap: anywhere; }}
 .as-title {{ font-weight: 700; font-size: 1.05rem; line-height: 1.3; overflow-wrap: anywhere; }}
 .as-tags {{ display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.55rem; }}
@@ -80,7 +81,7 @@ PAGE_CSS = f"""
             margin: 1.2rem 0 0.4rem 0; background: #ffffff; }}
 .as-eyebrow {{ color: {GREEN}; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em;
               text-transform: uppercase; }}
-.as-query-title {{ font-size: 1.85rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em;
+.as-query-title {{ text-align: center; font-size: 1.85rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em;
                   margin: 0.25rem 0 0.15rem 0; overflow-wrap: anywhere; }}
 .as-stats {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1.1rem;
             padding-top: 1rem; border-top: 2px solid #e2e8e4; }}
@@ -493,7 +494,7 @@ def render_query_controls(album_metadata, config):
         note = f"Random picks from {len(pool)} albums tagged {names} ({source})"
     else:
         note = f"{len(pool)} albums"
-    st.markdown(f'<div class="as-muted" style="text-align:center">{esc(note)}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="as-muted as-pool-note">{esc(note)}</div>', unsafe_allow_html=True)
 
     album_id = state.get("query_album")
     if album_id is None:

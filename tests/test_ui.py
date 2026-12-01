@@ -363,6 +363,15 @@ def test_experiment_tabs_get_separators_and_a_green_selected_tab():
             assert line.count('[data-testid="stTabs"]') >= 2 or not line.strip().startswith("[")
 
 
+def test_spacing_below_pool_note_and_centred_album_title_only():
+    css = ui.PAGE_CSS.replace("{{", "{").replace("}}", "}")
+    rule = lambda selector: css[css.index(selector + " {"):].split("}", 1)[0]
+    assert "margin-bottom: 1.75rem" in rule(".as-pool-note")
+    assert "text-align: center" in rule(".as-query-title")
+    assert "text-align" not in rule(".as-eyebrow")                 # "Selected album" stays left
+    assert "text-align" not in rule(".as-query")
+
+
 def test_esc_neutralises_markdown_specials():
     assert ui.esc("$uicide: <x>") == "&#36;uicide&#58; &lt;x&gt;"
 
