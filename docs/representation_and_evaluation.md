@@ -20,7 +20,7 @@ Unix shell.
 
 | # | Command | What it does | Expected result |
 |---|---|---|---|
-| 1 | `python scripts/adapt_embeddings.py` | Converts raw embeddings into contract form (see §3.1) | 22514 retained tracks, 14 failed, 4 albums drop below 3 tracks |
+| 1 | `python -m album_similarity.adapt_embeddings` | Converts raw embeddings into contract form (see §3.1) | 22514 retained tracks, 14 failed, 4 albums drop below 3 tracks |
 | 2 | `python -m album_similarity.data --config configs/data.yaml` | metadata tables | `data/prepared/albums.csv` with about 3397 rows |
 | 3 | `python -m album_similarity.representation --config configs/representation.yaml` | Album vectors, diversity, sampling plan | 3393 eligible albums, 4 excluded, 206,973 sampling rows. Takes about 10 s |
 | 4 | `python -m album_similarity.evaluation --config configs/evaluation.yaml` | All experiments, statistics, figures | 413,946 stability rows. Takes about 5 min |
@@ -85,7 +85,7 @@ albums and finishes in about 10 seconds.
 These rules are shared with D's retrieval and the UI. Changing one means changing it
 everywhere.
 
-### 3.1 Embedding adaptation (`scripts/adapt_embeddings.py`)
+### 3.1 Embedding adaptation (`album_similarity/adapt_embeddings.py`)
 
 B's raw matrix is aligned row by row with `outputs/tracks.csv`, stores the 14 failed
 extractions as zero vectors, and is not normalized. The adapter makes four changes:
@@ -311,7 +311,7 @@ or the committed `outputs/experiments/` files.
 
 | Path | Status |
 |---|---|
-| `scripts/adapt_embeddings.py` | new |
+| `album_similarity/adapt_embeddings.py` | new |
 | `album_similarity/representation.py` | implemented |
 | `album_similarity/evaluation.py` | implemented |
 | `album_similarity/baseline.py` | new; temporary audio-only retrieval |

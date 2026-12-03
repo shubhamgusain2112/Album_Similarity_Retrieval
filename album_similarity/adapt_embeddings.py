@@ -1,15 +1,13 @@
+"""Adapt raw MERT outputs into indexed, normalized track artifacts for downstream modules."""
 from __future__ import annotations
  
 import argparse
 import json
-import sys
 from pathlib import Path
  
 import numpy as np
  
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
- 
-from album_similarity.utils import write_table, read_table  # noqa: E402
+from album_similarity.utils import write_table, read_table
  
 # Treat a row as a failed extraction when its norm is at or below this.
 # B writes exact zero vectors, so this is a guard against float dust, not a threshold.
@@ -143,7 +141,7 @@ def write_outputs(out_dir: Path, track_rows, vectors, ok_indices, failed_indices
  
     adapted_manifest = {
         "schema_version": "1.0",
-        "produced_by": "scripts/adapt_embeddings.py",
+        "produced_by": "album_similarity.adapt_embeddings",
         "source_manifest": {
             "model_name": manifest.get("model_name"),
             "sample_rate": manifest.get("sample_rate"),
@@ -189,6 +187,14 @@ def verify(out_dir: Path, expected_ids):
  
  
 def main(argv=None):
+    """Validate raw outputs and optionally write normalized, indexed track embeddings.
+
+    Args:
+        argv: Optional CLI arguments; paths are relative to --project-root.
+
+    Returns:
+        Zero after validation or a successful write-and-verify run.
+    """
     parser = argparse.ArgumentParser(
         description="Adapt raw embeddings into contract form for retrieval and evaluation. "
     )

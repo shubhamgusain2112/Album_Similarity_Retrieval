@@ -38,7 +38,7 @@ def _check_embeddings(track_embeddings):
     if not np.all(np.abs(norms - 1.0) <= _UNIT_NORM_TOLERANCE):
         raise ValueError(
             "track_embeddings rows must be L2-normalized "
-            f"(norms range {norms.min():.4f}..{norms.max():.4f}); run scripts/adapt_embeddings.py"
+            f"(norms range {norms.min():.4f}..{norms.max():.4f}); run python -m album_similarity.adapt_embeddings"
         )
 
 
@@ -85,7 +85,7 @@ def load_representation_inputs(albums_path, embeddings_dir, genre_index_path):
     status_path = embeddings_dir / "extraction_status.csv"
     for path in (Path(albums_path), matrix_path, index_path, Path(genre_index_path)):
         if not path.is_file():
-            hint = " (run scripts/adapt_embeddings.py)" if path.parent == embeddings_dir else ""
+            hint = " (run python -m album_similarity.adapt_embeddings)" if path.parent == embeddings_dir else ""
             raise FileNotFoundError(f"missing input: {path}{hint}")
 
     albums = read_table(albums_path, "albums")

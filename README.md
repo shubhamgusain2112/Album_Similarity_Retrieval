@@ -61,6 +61,7 @@ Album_Similarity_Retrieval/
 │   ├── utils.py
 │   ├── data.py                  # FMA metadata, data/prepared/
 │   ├── audio.py                 # MERT embedding extraction
+│   ├── adapt_embeddings.py      # cleans and normalizes raw track embeddings
 │   ├── representation.py        # album vectors (mean / medoid), sampling, diversity
 │   ├── retrieval.py             # similarity search
 │   ├── baseline.py              # temporary audio-only search
@@ -75,7 +76,7 @@ Album_Similarity_Retrieval/
 │   ├── embeddings/
 │   │   ├── track_embeddings.npy # MERT track embeddings
 │   │   ├── manifest.json
-│   │   └── default/             # created by scripts/adapt_embeddings.py
+│   │   └── default/             # created by adapt_embeddings.py
 │   └── representations/
 │       └── default/             # created by representation.py
 ├── docs/
@@ -85,8 +86,6 @@ Album_Similarity_Retrieval/
 │   ├── tracks.csv               # track list the embeddings were extracted from
 │   ├── experiments/             # results, summary tables and figures/
 │   └── retrieval/
-├── scripts/
-│   └── adapt_embeddings.py      # cleans and normalizes the embeddings
 ├── tests/
 ├── test_embedding.npy
 ├── LICENSE
@@ -117,7 +116,7 @@ python -m album_similarity.data --config configs/data.yaml
 ```
 2. Clean and normalize the track embeddings (already in the repo)
 ```
-python scripts/adapt_embeddings.py
+python -m album_similarity.adapt_embeddings
 ```
 3. Build the album vectors and diversity scores
 ```
