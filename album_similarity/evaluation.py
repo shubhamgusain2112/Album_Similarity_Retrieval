@@ -368,9 +368,17 @@ def run_weight_experiment(config, artifacts, backend=None, retrieval_config=None
     weights = sorted(float(w) for w in config["genre_weights"])
     if any(not 0.0 <= w <= 1.0 for w in weights) or len(set(weights)) != len(weights):
         raise ValueError("genre_weights must be distinct values in [0, 1]")
+    retrieval_config = {**(retrieval_config or {}), "missing_genre_policy": "exclude"}
+    availability = artifacts["has_genres"]
+    labeled = {a for i, a in enumerate(artifacts["album_ids"])
+               if (availability[a] if isinstance(availability, dict) else availability[i])}
     rows, skipped = [], []
     for aggregation in config["aggregations"]:
         for album_id in select_query_albums(artifacts["album_ids"], config):
+            if album_id not in labeled:
+                skipped.append({"experiment": "weight_sensitivity", "album_id": album_id,
+                                "aggregation": aggregation, "reason": "query has no genre labels"})
+                continue
             previous = None
             for weight in weights:
                 request = replace(_base_request(config, album_id, aggregation), genre_weight=weight)

@@ -19,9 +19,11 @@ without Streamlit, so they are unit-tested directly.
 """
 import html
 import json
+import mimetypes
 import random
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from pathlib import Path
  
 if __name__ == "__main__" and __package__ in (None, ""):
@@ -43,7 +45,8 @@ from album_similarity.utils import read_table, run_module
 SETTINGS = ("one", "three", "five", "half", "full")
 SETTING_LABELS = {"one": "1 track", "three": "3 tracks", "five": "5 tracks",
                   "half": "half of the album", "full": "full album"}
-STRATEGY_LABELS = {"surprise_a": "strategy A", "surprise_b": "strategy B"}
+STRATEGY_LABELS = {"surprise_a": "A · Same genre, different sound",
+                   "surprise_b": "B · Similar sound, different genres"}
 GREEN = "#15803d"
 LIGHT_GREEN = "#e3f3e8"
 FIGURES = {
@@ -63,11 +66,12 @@ PAGE_CSS = f"""
 @import url("https://fonts.googleapis.com/css2?family=Sixtyfour&display=swap");
 [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
 [data-testid="collapsedControl"] {{ display: none; }}
-.block-container, [data-testid="stMainBlockContainer"] {{ max-width: 880px; padding-top: 1.5rem; }}
-.as-hero {{ text-align: center; margin: 7vh 0 1.6rem 0; }}
+.block-container, [data-testid="stMainBlockContainer"] {{ max-width: 1040px; padding-top: 5rem; }}
+.as-hero {{ text-align: center; margin: 3vh 0 1.6rem 0; }}
 .as-hero h1 {{ font-family: 'Sixtyfour', 'Jetbrains Mono', monospace !important; color: {GREEN};
-                font-size: 3.6rem; font-weight: 400; letter-spacing: 0.02em; line-height: 1.1;
-                margin: 0; padding: 0; }}
+                font-size: clamp(1.3rem, 4vw, 2.7rem); font-weight: 400;
+                letter-spacing: 0.02em; line-height: 1.5; overflow-wrap: anywhere;
+                margin: 0; padding: 0.15em 0; }}
 .as-hero h1 .as-accent {{ color: {GREEN}; }}
 .as-hero p {{ color: #555555; margin: 0.5rem 0 0 0; font-size: 0.95rem; }}
 .as-muted {{ color: #555555; font-size: 0.85rem; }}
@@ -87,11 +91,11 @@ PAGE_CSS = f"""
             padding-top: 1rem; border-top: 2px solid #e2e8e4; }}
 .as-stat-value {{ font-size: 1.3rem; font-weight: 700; }}
 .as-stat-label {{ color: #555555; font-size: 0.74rem; margin-top: 0.1rem; }}
-.as-card {{ display: flex; align-items: stretch; gap: 1.1rem; border: 2px solid #d5ded8;
-           border-radius: 12px; padding: 0.95rem 1.15rem; margin: 0 0 0.65rem 0; background: #ffffff; }}
-.as-rank {{ flex: 0 0 2.4rem; display: flex; align-items: center; justify-content: center;
+.as-card {{ display: flex; align-items: stretch; gap: 0.75rem; border: 2px solid #d5ded8;
+           border-radius: 12px; padding: 0.85rem; margin: 0 0 0.65rem 0; background: #ffffff; }}
+.as-rank {{ flex: 0 0 1.6rem; display: flex; align-items: center; justify-content: center;
            color: {GREEN}; font-weight: 700; font-size: 1.35rem; border-right: 2px solid #e2e8e4;
-           padding-right: 1rem; box-sizing: content-box; }}
+           padding-right: 0.65rem; box-sizing: content-box; }}
 .as-card-body {{ flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; }}
 .as-card-score {{ flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center;
                  align-items: flex-end; text-align: right; }}
@@ -365,6 +369,8 @@ def load_demo_data(config, project_root):
     genres_path = root / paths["prepared_dir"] / "genres.csv"
     genres = read_table(genres_path, "genres") if genres_path.is_file() else []
     genre_names = {row["genre_id"]: row["name"] for row in genres}
+    tracks_path = root / paths["prepared_dir"] / "tracks.csv"
+    tracks = {row["track_id"]: row for row in read_table(tracks_path, "tracks")} if tracks_path.is_file() else {}
  
     album_metadata = {}
     for album_id in artifacts["album_ids"]:
@@ -378,6 +384,9 @@ def load_demo_data(config, project_root):
             "track_count": len(artifacts["valid_track_ids"][album_id]),
             "has_genres": bool(artifacts["has_genres"].get(album_id, bool(genre_ids))),
             "diversity": float(artifacts["diversity"][album_id]),
+            "tracks": [{"track_id": tid, "label": f"Track {i + 1} · {tid}",
+                        "audio_path": str(root / tracks[tid]["audio_path"]) if tid in tracks else None}
+                       for i, tid in enumerate(artifacts["valid_track_ids"][album_id])],
         }
     return {
         "backend": backend,
@@ -547,8 +556,7 @@ OPTION_DEFAULTS = {"opt_aggregation": "mean", "opt_genre_weight": None, "opt_exc
 
 
 def _init_options(st, config, runtime):
-    """Search options live in plain session keys, not widget keys, so they survive the
-    options dialog closing (Streamlit drops the state of widgets that are not drawn)."""
+    """Initialize shared search settings before rendering their page controls."""
     if "opt_seed" not in st.session_state:
         st.session_state["opt_seed"] = int(config.get("seed", 42))
     for key, value in OPTION_DEFAULTS.items():
@@ -618,7 +626,7 @@ def render_query_controls(album_metadata, config):
                  format_func=lambda a: album_label(a, album_metadata[a]),
                  placeholder="Search albums by name or genre", label_visibility="collapsed")
 
-    tags_col, random_col = st.columns([5, 1], vertical_alignment="bottom")
+    tags_col, random_col = st.columns([5, 1])
     with tags_col:
         selected_genres = st.multiselect(
             "Genre tags", [genre_id for genre_id, _, _ in options], key="genre_tags",
@@ -626,7 +634,7 @@ def render_query_controls(album_metadata, config):
             placeholder="Filter by genre tags (optional)", label_visibility="collapsed")
     pool = filter_albums(album_metadata, selected_genres, tree)
     with random_col:
-        st.button("Random", on_click=pick_random, disabled=not pool, width="stretch",
+        st.button("Random", on_click=pick_random, disabled=not pool, use_container_width=True,
                   help="Pick a random album with any of the genre tags shown.")
     if selected_genres:
         names = ", ".join(option_label[g].rsplit(" (", 1)[0] for g in selected_genres)
@@ -645,14 +653,11 @@ def render_query_controls(album_metadata, config):
         state["track_setting"] = "full"
 
     st.markdown("**How many tracks should be used?**")
-    tracks_col, options_col = st.columns([5, 1.4], vertical_alignment="center")
-    with tracks_col:
-        setting = st.segmented_control("How many tracks should be used?", allowed, key="track_setting",
-                                       format_func=SETTING_LABELS.get, label_visibility="collapsed")
-    setting = setting or "full"     # clicking the selected option again clears it
-    with options_col:
-        if st.button("More options", width="stretch"):
-            open_options_dialog(album_id, setting, runtime)
+    setting = st.radio("How many tracks should be used?", allowed, key="track_setting",
+                       index=allowed.index(state["track_setting"]), horizontal=True,
+                       format_func=SETTING_LABELS.get, label_visibility="collapsed")
+    with st.container():
+        render_search_options(album_id, setting, runtime)
     note = f"{setting_caption(setting, track_count)} - {options_summary(setting, state)}"
     if "five" not in allowed:
         note += " - 5 tracks needs an album with at least 5"
@@ -666,19 +671,17 @@ def render_query_controls(album_metadata, config):
         top_k=int(config.get("top_k", 5)), exclude_same_artist=bool(state["opt_exclude_same_artist"]))
 
 
-_DIALOGS = {}
+def render_search_options(album_id, setting, runtime):
+    """Render search settings and Surprise controls directly on the page.
 
+    Args:
+        album_id: Current query album ID.
+        setting: Selected track-count setting, used to disable an unused seed.
+        runtime: Backend availability, default weight and Surprise configuration.
 
-def open_options_dialog(album_id, setting, runtime):
-    """Open the More options window. st.dialog needs Streamlit at decoration time, so the
-    decorated function is built on first use (per Streamlit module, for the tests)."""
-    st = _st()
-    if id(st) not in _DIALOGS:
-        _DIALOGS[id(st)] = st.dialog("More options", width="medium")(_options_dialog_body)
-    _DIALOGS[id(st)](album_id, setting, runtime)
-
-
-def _options_dialog_body(album_id, setting, runtime):
+    Returns:
+        None. Updates shared settings and records a clicked Surprise strategy.
+    """
     st = _st()
     state = st.session_state
     genre_available = runtime.get("genre_available", False)
@@ -697,8 +700,8 @@ def _options_dialog_body(album_id, setting, runtime):
         weight = st.slider("Genre weight", 0.0, 1.0, float(state["opt_genre_weight"]), 0.05,
                            key="dlg_genre_weight", disabled=not genre_available,
                            help="0 = sound only, 1 = genre labels only.")
-        exclude = st.toggle("Hide albums by the same artist", value=bool(state["opt_exclude_same_artist"]),
-                            key="dlg_exclude_same_artist")
+        exclude = st.checkbox("Hide albums by the same artist", value=bool(state["opt_exclude_same_artist"]),
+                              key="dlg_exclude_same_artist")
     if not genre_available:
         st.caption("Genre weighting not yet implemented.")
     state.update(opt_seed=int(seed), opt_aggregation=aggregation,
@@ -708,10 +711,6 @@ def _options_dialog_body(album_id, setting, runtime):
     strategy = render_surprise_controls({"runtime": runtime})
     if strategy:
         state["surprise_run"] = {"album_id": album_id, "strategy": strategy}
-        st.rerun()
-    st.divider()
-    if st.button("Done", type="primary", width="stretch"):
-        st.rerun()
 
 
 def render_query_details(request, response, album_metadata):
@@ -729,6 +728,39 @@ def render_query_details(request, response, album_metadata):
         st.warning(warning)
 
 
+def render_album_row(markup, album_id, album_metadata, key_prefix="result"):
+    """Display compact album details beside a track selector and native audio player.
+
+    Args:
+        markup: Existing escaped album-card HTML.
+        album_id: Local album ID used to look up its playable tracks.
+        album_metadata: Album records containing track IDs, labels and audio paths.
+        key_prefix: Widget namespace separating Top-K and Surprise track selections.
+
+    Returns:
+        None. Displays an unavailable message when the selected audio is missing.
+    """
+    st = _st()
+    details, preview = st.columns([3, 2], gap="medium")
+    with details:
+        st.markdown(markup, unsafe_allow_html=True)
+    with preview:
+        tracks = {track["track_id"]: track for track in album_metadata.get(album_id, {}).get("tracks", [])}
+        if not tracks:
+            st.caption("No tracks available for preview.")
+            return
+        key = f"{key_prefix}_track_{album_id}"
+        if key in st.session_state and st.session_state[key] not in tracks:
+            del st.session_state[key]
+        selected = st.selectbox("Preview track", list(tracks), key=key,
+                                format_func=lambda tid: tracks[tid]["label"])
+        audio_path = tracks[selected].get("audio_path")
+        if audio_path and Path(audio_path).is_file():
+            st.audio(str(audio_path), format=mimetypes.guess_type(str(audio_path))[0] or "audio/wav")
+        else:
+            st.caption("Audio is unavailable for this track.")
+
+
 def render_results(response, album_metadata):
     """Display Top-K, audio/genre/fusion scores, and shared genres; join metadata only by
     album_id and return None."""
@@ -738,24 +770,49 @@ def render_results(response, album_metadata):
         st.info("No candidate albums matched these settings.")
         return
     genre_mode = any(card["genre_score"] is not None for card in cards)
-    st.markdown("".join(result_card_html(card, genre_mode) for card in cards), unsafe_allow_html=True)
+    for card in cards:
+        render_album_row(result_card_html(card, genre_mode), card["album_id"], album_metadata)
 
 
 def render_surprise_controls(config):
-    """Render the Surprise strategy selector and button; return None before a click,
-    otherwise surprise_a or surprise_b. Do not silently choose an undecided default."""
+    """Explain both strategies and return the explicitly selected strategy after a click.
+
+    Args:
+        config: Runtime settings with backend availability and Surprise thresholds.
+
+    Returns:
+        surprise_a or surprise_b after a click, otherwise None.
+    """
     st = _st()
     runtime = config.get("runtime", {})
-    st.markdown("**Surprise-me**")
+    thresholds = runtime.get("surprise_config", {})
+    high, low = thresholds.get("high_percentile", 80), thresholds.get("low_percentile", 30)
+    st.markdown("**Surprise me**")
+    left, right = st.columns(2)
+    with left:
+        st.markdown(f"**{STRATEGY_LABELS['surprise_a']}**")
+        st.caption(f"Stay in a familiar genre, but explore a different sound. Genre similarity must be at or above "
+                   f"the {high}th percentile and audio similarity at or below the {low}th percentile. "
+                   "Eligible albums are ranked by genre score minus audio score.")
+    with right:
+        st.markdown(f"**{STRATEGY_LABELS['surprise_b']}**")
+        st.caption(f"Find a familiar sound across genre boundaries. Audio similarity must be at or above "
+                   f"the {high}th percentile and genre similarity at or below the {low}th percentile. "
+                   "Eligible albums are ranked by audio score minus genre score.")
+    st.caption("Percentiles are relative to this query's eligible albums. Missing genre labels are excluded, "
+               "and the score difference must be positive. No qualifying album means no Surprise pick.")
     if not runtime.get("surprise_available", False):
-        st.caption("Finds an album that sounds close but carries different genre labels.")
+        st.caption("Surprise requires the audio-and-genre retrieval backend.")
         return None
     default = runtime.get("default_strategy")
     options = list(STRATEGY_LABELS)
-    strategy = st.radio("Strategy", options, horizontal=True, key="dlg_surprise_strategy",
-                        format_func=STRATEGY_LABELS.get,
-                        index=options.index(default) if default in options else None)
-    clicked = st.button("Surprise-me", disabled=strategy is None, width="stretch")
+    choice, action = st.columns([3, 1])
+    with choice:
+        strategy = st.radio("Strategy", options, horizontal=True, key="dlg_surprise_strategy",
+                            format_func=STRATEGY_LABELS.get,
+                            index=options.index(default) if default in options else None)
+    with action:
+        clicked = st.button("Surprise me", disabled=strategy is None, use_container_width=True)
     if strategy is None:
         st.caption("Pick a strategy first; neither is the default until the team chooses one.")
     return strategy if clicked and strategy else None
@@ -774,13 +831,14 @@ def render_surprise_result(response, album_metadata):
     score = "" if pick.surprise_score is None else (
         f'<div class="as-card-score"><div class="as-score">{pick.surprise_score:.3f}</div>'
         '<div class="as-score-label">surprise score</div></div>')
-    st.markdown(
+    markup = (
         '<div class="as-card as-card-surprise"><div class="as-card-body">'
         f'<div class="as-title">{esc(meta.get("title") or "Untitled album")}</div>'
         f'<div class="as-meta">Album {esc(pick.album_id)}</div>'
         f'{_tags(meta.get("genre_names", []))}'
         f'<div class="as-meta as-explain">{esc(surprise_explanation(pick))}</div>'
-        f'</div>{score}</div>', unsafe_allow_html=True)
+        f'</div>{score}</div>')
+    render_album_row(markup, pick.album_id, album_metadata, key_prefix="surprise")
 
 
 def section_title(text, first=False):
@@ -972,6 +1030,7 @@ def build_app(config, project_root):
         "surprise_available": backend.supports_genre_and_surprise,
         "default_genre_weight": data["retrieval_config"].get("genre_weight", 0.5),
         "default_strategy": surprise_cfg.get("default_strategy"),
+        "surprise_config": surprise_cfg,
     })
  
     search_tab, results_tab, data_tab = st.tabs(["Search", "Experiment Results", "Data"])
@@ -993,9 +1052,9 @@ def build_app(config, project_root):
             if surprise and surprise["album_id"] != request.query_album_id:
                 st.session_state["surprise_run"] = surprise = None
             if surprise:
-                head, clear = st.columns([5, 1], vertical_alignment="center")
+                head, clear = st.columns([5, 1])
                 head.markdown(f"#### Surprise pick ({STRATEGY_LABELS[surprise['strategy']]})")
-                if clear.button("Clear", width="stretch"):
+                if clear.button("Clear", use_container_width=True):
                     st.session_state["surprise_run"] = None
                     st.rerun()
                 surprise_request = RetrievalRequest(
@@ -1024,11 +1083,18 @@ def launch(config, project_root, config_path=None):
     import importlib.util
     if importlib.util.find_spec("streamlit") is None:
         raise SystemExit('Streamlit is not installed. Run: python -m pip install -e ".[ui]"')
+    from importlib.metadata import version
+    if tuple(int(part) for part in version("streamlit").split(".")[:2]) < (1, 28):
+        raise SystemExit('Streamlit >= 1.28 is required. Run: python -m pip install "streamlit>=1.28"')
     root = Path(project_root)
-    config_path = Path(config_path) if config_path else root / "configs" / "ui.yaml"
-    command = [sys.executable, "-m", "streamlit", "run", str(Path(__file__).resolve()),
-               "--", "--config", str(config_path), "--render"]
-    subprocess.run(command, cwd=root, check=False)
+    with TemporaryDirectory(prefix="album-ui-") as temporary:
+        if config_path is None:
+            config_path = Path(temporary) / "ui.yaml"
+            runtime_config = dict(config, project_root=str(root.resolve()))
+            config_path.write_text(json.dumps(runtime_config), encoding="utf-8")
+        command = [sys.executable, "-m", "streamlit", "run", str(Path(__file__).resolve()),
+                   "--", "--config", str(Path(config_path).resolve()), "--render"]
+        subprocess.run(command, cwd=root, check=False)
     return None
  
  

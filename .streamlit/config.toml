@@ -1,19 +1,11 @@
-# Streamlit settings for the album similarity UI (needs Streamlit >= 1.50; uv.lock pins 1.67).
-# Streamlit reads this file from the folder it is started in; the launcher
-# (python -m album_similarity.ui) always starts it from the repository root.
-
+# use theme options supported by streamlit 1.28 and later
 [theme]
-# Light only. With toolbarMode "minimal" below, the app menu (which holds the
-# Light / Dark / System theme picker) is removed, so viewers cannot switch themes.
 base = "light"
-primaryColor = "#15803d"             # green: buttons, sliders, selected states (5.0:1 on white)
-backgroundColor = "#ffffff"          # white
-secondaryBackgroundColor = "#f3f6f4" # near-white with a faint green tint: inputs, cards
-textColor = "#111111"                # black
-# Monospaced font from Google Fonts: Google Sans Code, then Courier Prime, then the
-# system monospace font if Google Fonts cannot be reached (e.g. offline).
-font = "'Google Sans Code':https://fonts.googleapis.com/css2?family=Google+Sans+Code:ital,wght@0,400;0,700;1,400;1,700&display=swap, 'Courier Prime', monospace"
-codeFont = "'Google Sans Code':https://fonts.googleapis.com/css2?family=Google+Sans+Code:wght@400;700&display=swap, 'Courier Prime', monospace"
+primaryColor = "#15803d"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f3f6f4"
+textColor = "#111111"
+font = "monospace"
 
 [client]
 toolbarMode = "minimal"

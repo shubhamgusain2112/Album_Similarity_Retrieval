@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from .contracts import TABLE_COLUMNS, LIST_COLUMNS
 
-MODULES = ("data", "audio", "representation", "retrieval", "evaluation", "ui")
+MODULES = ("data", "audio", "representation", "retrieval", "evaluation", "ui", "query_pipeline")
 
 def load_config(path, module):
     """Take a YAML path and module name; validate the schema and relative paths, then return

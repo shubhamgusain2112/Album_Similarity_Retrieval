@@ -13,3 +13,7 @@ data/prepared/
 data/embeddings/
 data/representations/
 outputs/experiments/stability.csv
+outputs/retrieval/
+outputs/queries/
+outputs/query_cache/
+inputs/

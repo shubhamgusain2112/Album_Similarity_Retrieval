@@ -1,0 +1,28 @@
+schema_version: "1.0"
+module: query_pipeline
+project_root: ..
+paths:
+  prepared_dir: data/prepared
+  representation_dir: data/representations/default
+  embedding_profile: inputs/library_embedding_profile.json
+  cache_dir: outputs/query_cache
+  output_dir: outputs/queries
+input:
+  source: manifest
+  path: inputs/query_album.json
+fail_on_track_error: false
+# map source genre names explicitly when they differ from the local vocabulary
+genre_mapping: {}
+retrieval:
+  aggregation: mean
+  track_setting: full
+  seed: 42
+  genre_weight: 0.5
+  top_k: 5
+  exclude_same_artist: false
+  mode: standard
+  score_normalization: cosine_range
+  missing_genre_policy: audio_fallback
+  surprise:
+    high_percentile: 80
+    low_percentile: 30

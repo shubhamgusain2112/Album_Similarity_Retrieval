@@ -15,7 +15,8 @@ top_k: 5
 exclude_same_artist: false
 mode: standard
 score_normalization: cosine_range
+missing_genre_policy: audio_fallback
 surprise:
-  default_strategy: null # Select only after comparing A and B.
-  high_percentile: null
-  low_percentile: null
+  default_strategy: null # select only after comparing A and B
+  high_percentile: 80
+  low_percentile: 30

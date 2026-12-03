@@ -8,6 +8,7 @@ Business modules depend on these contracts, never the other way around.
 from dataclasses import dataclass, field
 from typing import Literal
 import math
+import numpy as np
 
 SCHEMA_VERSION = "1.0"
 TrackSetting = Literal["one", "three", "five", "half", "full"]
@@ -68,6 +69,43 @@ class RetrievalResponse:
     diversity: float
     results: list[RetrievalResult] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class QueryRepresentation:
+    """Represent an external album without adding it to the local candidate library.
+
+    Args:
+        query_album_id: Source-prefixed ID matching RetrievalRequest.query_album_id.
+        embedding: Unit float32 [D] vector using the local library's embedding profile.
+        selected_track_ids: Source-prefixed IDs used to produce this vector.
+        embedding_profile: Model and preprocessing settings shared with the library.
+        genre_ids: Genre IDs already mapped into the local vocabulary.
+        artist_ids: Artist IDs already mapped into the local artist namespace.
+        diversity: Diversity computed from all usable query tracks, before sampling.
+        exclude_album_ids: Local matches to exclude, such as the same album/version.
+        source: Source name, for example apple_music or uploaded.
+        metadata: Display metadata for a future external-input UI.
+        warnings: Input or mapping warnings to include in the retrieval response.
+        aggregation: Method used to produce embedding.
+        track_setting: Subset setting used to produce embedding.
+        seed: Sampling seed used to produce embedding.
+    """
+
+    query_album_id: str
+    embedding: np.ndarray
+    selected_track_ids: list[str]
+    embedding_profile: dict
+    genre_ids: list[str] = field(default_factory=list)
+    artist_ids: list[str] = field(default_factory=list)
+    diversity: float = 0.0
+    exclude_album_ids: list[str] = field(default_factory=list)
+    source: str = "external"
+    metadata: dict = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+    aggregation: Aggregation = "mean"
+    track_setting: TrackSetting = "full"
+    seed: int = 42
 
 # Every column is required unless its value is explicitly allowed to be empty.
 TABLE_COLUMNS = {
