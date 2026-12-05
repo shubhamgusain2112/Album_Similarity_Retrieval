@@ -14,6 +14,9 @@ backend is chosen as in evaluation (retrieval_backend: auto): Person D's retriev
 implemented, otherwise the audio-only baseline, under which the genre weight and
 Surprise Me are disabled and say why.
  
+The Apple Music tab (ui_apple.py) takes an album from Apple Music instead, embeds its
+previews and searches the same library through the query pipeline.
+
 Data-shaping helpers (album_label, filter_albums, result_cards, ...) are plain functions
 without Streamlit, so they are unit-tested directly.
 """
@@ -1033,7 +1036,7 @@ def build_app(config, project_root):
         "surprise_config": surprise_cfg,
     })
  
-    search_tab, results_tab, data_tab = st.tabs(["Search", "Experiment Results", "Data"])
+    search_tab, apple_tab, results_tab, data_tab = st.tabs(["Search", "Apple Music", "Experiment Results", "Data"])
     with search_tab:
         st.markdown('<div class="as-hero"><h1>Album Similarity</h1>'
                     f'<p>{len(data["album_metadata"])} albums - {html.escape(backend.name)}</p></div>', unsafe_allow_html=True)
@@ -1071,6 +1074,9 @@ def build_app(config, project_root):
         render_data_overview(data)
     with results_tab:
         render_experiment_summary(data["experiment_results"])
+    with apple_tab:
+        from album_similarity.ui_apple import render_apple_tab
+        render_apple_tab(data, config, project_root)
     return None
  
  

@@ -11,3 +11,9 @@ framework: streamlit
 retrieval_backend: auto
 seed: 42
 top_k: 5
+# Apple Music tab (album_similarity/ui_apple.py). Paths are relative to the project root.
+apple_music:
+  country: us                     # default storefront for searches
+  query_pipeline_config: configs/query_pipeline.yaml  # embedding profile, cache_dir
+  genre_map: configs/apple_genres.yaml
+  preview_dir: outputs/query_cache/apple_music  # converted previews (gitignored)
