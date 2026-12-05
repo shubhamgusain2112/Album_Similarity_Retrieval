@@ -162,7 +162,8 @@ def album_label(album_id, meta):
     albums: 'Night Drives · Ambient, Drone · album 1889'."""
     title = meta.get("title") or "Untitled album"
     genres = ", ".join(meta.get("genre_names", [])) or "no genre"
-    return f"{title} · {genres} · album {album_id}"
+    artists = format_artists(meta.get("artist_names", []))
+    return f"{title} · {artists + ' · ' if artists else ''}{genres} · album {album_id}"
  
  
 def format_artists(artist_ids, limit=3):
@@ -263,7 +264,7 @@ def result_cards(response, album_metadata):
             "rank": result.rank,
             "album_id": result.album_id,
             "title": meta.get("title") or "Untitled album",
-            "artists": format_artists(meta.get("artist_ids", [])),
+            "artists": format_artists(meta.get("artist_names") or meta.get("artist_ids", [])),
             "genres": list(meta.get("genre_names", [])),
             "shared_genres": [names.get(g, g) for g in result.shared_genre_ids],
             "audio_similarity": float(result.audio_similarity_raw),
@@ -391,21 +392,30 @@ def load_demo_data(config, project_root):
     genre_names = {row["genre_id"]: row["name"] for row in genres}
     tracks_path = root / paths["prepared_dir"] / "tracks.csv"
     tracks = {row["track_id"]: row for row in read_table(tracks_path, "tracks")} if tracks_path.is_file() else {}
+    info_path = root / paths["prepared_dir"] / "track_info.csv"
+    track_info = ({row["track_id"]: row for row in read_table(info_path, "track_info")}
+                  if info_path.is_file() else {})
+    artist_names = {tracks[tid]["artist_id"]: row["artist_name"] for tid, row in track_info.items()
+                    if tid in tracks and row["artist_name"]}
  
     album_metadata = {}
     for album_id in artifacts["album_ids"]:
         record = artifacts["albums"][album_id]
         genre_ids = list(record.get("genre_ids", []))
+        names = [artist_names[a] for a in record.get("artist_ids", []) if a in artist_names]
         album_metadata[album_id] = {
             "title": record.get("title", ""),
             "artist_ids": list(record.get("artist_ids", [])),
+            "artist_names": names,
+            "artist_text": format_artists(names),
             "genre_ids": genre_ids,
             "genre_names": [genre_names.get(g, f"genre {g}") for g in genre_ids],
             "track_count": len(artifacts["valid_track_ids"][album_id]),
             "has_genres": bool(artifacts["has_genres"].get(album_id, bool(genre_ids))),
             "diversity": float(artifacts["diversity"][album_id]),
-            "tracks": [{"track_id": tid, "label": f"Track {i + 1} · {tid}",
-                        "audio_path": str(root / tracks[tid]["audio_path"]) if tid in tracks else None}
+            "tracks": [{"track_id": tid, "label": track_label(i, track_info.get(tid)),
+                        "audio_path": str(root / tracks[tid]["audio_path"]) if tid in tracks else None,
+                        "url": (track_info.get(tid) or {}).get("url") or None}
                        for i, tid in enumerate(artifacts["valid_track_ids"][album_id])],
         }
     return {
@@ -421,6 +431,13 @@ def load_demo_data(config, project_root):
     }
  
  
+def track_label(position, info=None):
+    """'3. Song title' from track_info.csv, else 'Track 3' (position in the album's list)."""
+    if info and info.get("title"):
+        return f"{info['number'] or position + 1}. {info['title']}"
+    return f"Track {position + 1}"
+
+
 def _with_directory(results, shown_path):
     if results is not None:
         results["directory"] = shown_path   # project-relative, for display
@@ -637,7 +654,7 @@ def track_options(tracks, similarities, used=()):
     from ranked_tracks, or None to keep the album order."""
     if similarities is None:
         return [{"track_id": tid, "label": t["label"] + (" · used" if tid in used else ""),
-                 "source": t.get("source")} for tid, t in tracks.items()]
+                 "source": t.get("source"), "url": t.get("url")} for tid, t in tracks.items()]
     options = []
     for tid, sim in similarities:
         if tid not in tracks:
@@ -647,14 +664,16 @@ def track_options(tracks, similarities, used=()):
             bits.append("closest")
         if tid in used:
             bits.append("used")
-        options.append({"track_id": tid, "label": " · ".join(bits), "source": tracks[tid].get("source")})
+        options.append({"track_id": tid, "label": " · ".join(bits), "source": tracks[tid].get("source"),
+                        "url": tracks[tid].get("url")})
     return options
 
 
 def fma_track_options(album_id, data, query_vector, used=()):
     """Player choices for an FMA album from the dataset's audio files."""
     artifacts = data["artifacts"]
-    tracks = {t["track_id"]: {"label": f"Track {i + 1}", "source": t.get("audio_path")}
+    tracks = {t["track_id"]: {"label": t.get("label") or f"Track {i + 1}", "source": t.get("audio_path"),
+                              "url": t.get("url")}
               for i, t in enumerate(data["album_metadata"].get(album_id, {}).get("tracks", []))}
     known = [tid for tid in tracks if tid in artifacts["track_row"]]
     if query_vector is None or not known:
@@ -838,23 +857,39 @@ def _audio_format(source):
 
 
 def render_player(options, key):
-    """Track picker (closest first) beside an audio player, inside the album's card."""
+    """Track picker (closest first) beside an audio player, inside the album's card. The
+    hosted app has no FMA audio, so it links each track to its FMA page instead."""
     st = _st()
     if not options:
         st.markdown('<div class="as-player-note">No audio for this album.</div>', unsafe_allow_html=True)
         return
+    hosted = bool(st.session_state.get("as_hosted", False))
     by_id = {option["track_id"]: option for option in options}
-    pick_col, audio_col = st.columns([2, 3], vertical_alignment="center")
+    pick_col, audio_col, link_col = st.columns([2, 2.4, 0.9] if not hosted else [3, 1.3, 0.1],
+                                               vertical_alignment="center")
     with pick_col:
         chosen = st.selectbox("Listen", list(by_id), key=key, format_func=lambda t: by_id[t]["label"],
                               label_visibility="collapsed")
+    option = by_id.get(chosen, {})
+    source, url = option.get("source"), option.get("url")
+    playable = bool(source) and (str(source).startswith("http") or Path(source).is_file())
+    if hosted or not playable:
+        with audio_col:
+            if url:
+                st.link_button("Listen on FMA", url, use_container_width=True,
+                               help="Opens the track's page on freemusicarchive.org, which has its own player.")
+            elif str(source or "").startswith("http"):
+                st.audio(str(source), format=_audio_format(source))
+            else:
+                st.markdown('<div class="as-player-note">No preview or FMA page for this track.</div>',
+                            unsafe_allow_html=True)
+        return
     with audio_col:
-        source = by_id.get(chosen, {}).get("source")
-        if source and (str(source).startswith("http") or Path(source).is_file()):
-            st.audio(str(source), format=_audio_format(source))
-        else:
-            st.markdown('<div class="as-player-note">Audio file not found for this track '
-                        '(FMA audio lives in data/raw/fma_medium).</div>', unsafe_allow_html=True)
+        st.audio(str(source), format=_audio_format(source))
+    if url:
+        with link_col:
+            st.markdown(f'<div class="as-player-note"><a href="{esc(url)}" target="_blank">FMA page</a></div>',
+                        unsafe_allow_html=True)
 
 
 def render_album_box(markup, options, kind, key):
@@ -970,6 +1005,32 @@ def render_search(data, query):
     st.markdown(f"#### Top {request.top_k} similar albums")
     render_results(response, data["album_metadata"], options_for, signature)
 
+
+
+README_URL = "https://github.com/shubhamgusain2112/Album_Similarity_Retrieval#run-locally-with-apple-music"
+
+
+def render_apple_info(config):
+    """Hosted app only: why Apple Music isn't here and where the local setup is explained."""
+    st = _st()
+    section_title("Apple Music works in the local version only", first=True)
+    st.markdown(
+        '<div class="as-data-text">On your own computer, the Search tab can also take an album from '
+        "<strong>Apple Music</strong>: paste a link or search, and the app downloads Apple's 30-second "
+        "previews, runs them through the same MERT model as the FMA clips and finds the most similar "
+        "FMA albums.</div>", unsafe_allow_html=True)
+    st.markdown(
+        '<div class="as-data-text">This hosted version only searches the FMA albums, which were '
+        "embedded in advance. Embedding new audio needs the MERT model (about 400 MB plus PyTorch) and "
+        "audio downloads, which is too much for the free hosting. For the same reason the FMA tracks "
+        "here link to their pages on freemusicarchive.org instead of playing in the app.</div>",
+        unsafe_allow_html=True)
+    section_title("Run it locally")
+    st.markdown(
+        '<div class="as-data-text">You need Python 3.11, ffmpeg, the FMA Medium dataset and the '
+        "project's audio extra. The README has every step, from cloning the repository to opening the "
+        "app.</div>", unsafe_allow_html=True)
+    st.link_button("Open the setup steps in the README", config.get("readme_url", README_URL), type="primary")
 
 
 def section_title(text, first=False):
@@ -1140,8 +1201,11 @@ def build_app(config, project_root):
                        initial_sidebar_state="collapsed")
     st.markdown(PAGE_CSS, unsafe_allow_html=True)
  
-    @st.cache_resource(show_spinner="loading album vectors...")
+    @st.cache_resource(show_spinner="loading album vectors (the hosted app builds them on its first start)...")
     def cached(paths_key, root_key, backend_choice):
+        if config.get("prepare_data"):
+            from album_similarity.hosting import prepare_hosted_data
+            prepare_hosted_data(Path(root_key))
         return load_demo_data(config, Path(root_key))
  
     try:
@@ -1164,7 +1228,13 @@ def build_app(config, project_root):
         "surprise_config": surprise_cfg,
     })
  
-    search_tab, results_tab, data_tab = st.tabs(["Search", "Experiment Results", "Data"])
+    hosted = bool(config.get("hosted", False))
+    st.session_state["as_hosted"] = hosted
+    if hosted:
+        search_tab, apple_tab, results_tab, data_tab = st.tabs(
+            ["Search", "Apple Music", "Experiment Results", "Data"])
+    else:
+        search_tab, results_tab, data_tab = st.tabs(["Search", "Experiment Results", "Data"])
     with search_tab:
         st.markdown('<div class="as-hero"><h1>Album Similarity</h1>'
                     f'<p>{len(data["album_metadata"])} albums - {html.escape(backend.name)}</p></div>', unsafe_allow_html=True)
@@ -1173,9 +1243,11 @@ def build_app(config, project_root):
         for key in KEEP_ACROSS_SOURCES:
             if key in st.session_state:
                 st.session_state[key] = st.session_state[key]
-        st.session_state.setdefault("query_source", "fma")
-        source = st.segmented_control("Query album from", list(SOURCE_LABELS), key="query_source",
-                                      format_func=SOURCE_LABELS.get, help=HELP["source"]) or "fma"
+        source = "fma"
+        if not hosted:
+            st.session_state.setdefault("query_source", "fma")
+            source = st.segmented_control("Query album from", list(SOURCE_LABELS), key="query_source",
+                                          format_func=SOURCE_LABELS.get, help=HELP["source"]) or "fma"
         if source == "apple":
             from album_similarity.ui_apple import render_apple_query
             query = render_apple_query(data, runtime_config, project_root)
@@ -1183,6 +1255,9 @@ def build_app(config, project_root):
             query = fma_query(data, runtime_config)
         if query is not None:
             render_search(data, query)
+    if hosted:
+        with apple_tab:
+            render_apple_info(config)
     with data_tab:
         render_data_overview(data)
     with results_tab:

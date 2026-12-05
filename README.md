@@ -66,13 +66,19 @@ Album_Similarity_Retrieval/
 │   ├── retrieval.py             # similarity search
 │   ├── baseline.py              # temporary audio-only search
 │   ├── evaluation.py            # experiments (RQ1-RQ3), statistics, figures
-│   └── ui.py                    # Streamlit app
-├── configs/                     # one .yaml per module
+│   ├── query_pipeline.py        # outside albums -> embeddings -> search
+│   ├── query_audio.py           # MERT encoder for outside audio
+│   ├── apple_music.py           # Apple Music lookup and previews
+│   ├── hosting.py               # rebuilds search files for the hosted app
+│   ├── ui.py                    # Streamlit app
+│   └── ui_apple.py              # Apple Music input in the Search tab
+├── configs/                     # one .yaml per module, plus ui_hosted.yaml,
+│                                #   apple_genres.yaml, library_embedding_profile.json
 ├── data/
 │   ├── raw/                     # FMA data goes here
 │   │   ├── fma_medium/
 │   │   └── fma_metadata/
-│   ├── prepared/                # created by data.py
+│   ├── prepared/                # created by data.py (the files the hosted app needs are pushed)
 │   ├── embeddings/
 │   │   ├── track_embeddings.npy # MERT track embeddings
 │   │   ├── manifest.json
@@ -81,7 +87,12 @@ Album_Similarity_Retrieval/
 │       └── default/             # created by representation.py
 ├── docs/
 │   ├── data_preparation.md
-│   └── representation_and_evaluation.md
+│   ├── query_pipeline_and_ui.md
+│   ├── representation_and_evaluation.md
+│   └── retrieval_development.md
+├── hosted/
+│   ├── streamlit_app.py         # hosted entry point (Streamlit Community Cloud)
+│   └── requirements.txt
 ├── outputs/
 │   ├── tracks.csv               # track list the embeddings were extracted from
 │   ├── experiments/             # results, summary tables and figures/
@@ -138,3 +149,36 @@ python -m pytest -q tests/
 The plots are saved in `outputs/experiments/figures/`.
 
 More details on every step and output file: `docs/representation_and_evaluation.md`.
+
+## Run locally with Apple Music
+The hosted version only searches the FMA albums. To use an Apple Music album as the query, run the app on your own computer:
+
+1. Do the setup above (clone, `.venv`, FMA Medium and metadata in `data/raw/`).
+2. Install [FFmpeg](https://ffmpeg.org/download.html) and make sure `ffmpeg -version` works in your terminal (it decodes Apple's previews).
+3. Install the packages, including the `audio` extra (PyTorch, Transformers, librosa):
+```
+pip install -e ".[audio,analysis,ui]"
+# or, with uv (list every extra in one command; uv sync removes extras you leave out)
+uv sync --extra audio --extra analysis --extra ui
+```
+4. Run steps 1-3 of "Run everything locally" once, if you haven't.
+5. Start the app:
+```
+python -m album_similarity.ui --config configs/ui.yaml
+```
+6. In the Search tab, choose **Apple Music**, paste an album link (or type artist and album) and press **Find**, then **Embed previews**. The first time downloads the MERT model (about 400 MB).
+
+Apple's 30-second previews are embedded with the same settings as the library (`configs/library_embedding_profile.json`). They are deleted when you stop the app with Ctrl+C; the embeddings stay cached in `outputs/query_cache/`. Details: `docs/query_pipeline_and_ui.md`, section Apple Music.
+
+## Hosted version
+`hosted/streamlit_app.py` runs the FMA-only version on [Streamlit Community Cloud](https://streamlit.io/cloud), straight from this repository:
+
+- It needs only the files in the repository: the prepared metadata in `data/prepared/` and the raw embeddings in `data/embeddings/`. On its first start it rebuilds the normalized embeddings and album vectors (`album_similarity/hosting.py`).
+- `hosted/requirements.txt` is used instead of `uv.lock`, so no PyTorch is installed.
+- The FMA audio is not in the repository (about 22 GB), so each track links to its page on freemusicarchive.org instead of playing.
+
+To deploy: sign in at [share.streamlit.io](https://share.streamlit.io) with GitHub, choose **Create app**, pick this repository and branch, and set the main file path to `hosted/streamlit_app.py`. Every push to that branch updates the app.
+
+To update the committed metadata after changing the data step, re-run step 1 and commit the files in `data/prepared/` that `.gitignore` allows.
+
+Track titles, artist names and FMA links come from the FMA metadata (`tracks.csv` and `raw_tracks.csv` in `fma_metadata.zip`), which the FMA dataset authors release under CC BY 4.0.

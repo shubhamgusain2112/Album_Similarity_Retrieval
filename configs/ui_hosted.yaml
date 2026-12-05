@@ -1,0 +1,19 @@
+schema_version: "1.0"
+module: ui
+project_root: ..
+paths:
+  prepared_dir: data/prepared
+  embeddings_dir: data/embeddings/default
+  representation_dir: data/representations/default
+  retrieval_config: configs/retrieval.yaml
+  experiment_dir: outputs/experiments
+framework: streamlit
+retrieval_backend: auto
+seed: 42
+top_k: 5
+# Hosted version (hosted/streamlit_app.py): FMA albums only, no Apple Music or MERT.
+# Players link to freemusicarchive.org, and the embeddings and album representations are
+# rebuilt from the committed raw matrix on first start.
+hosted: true
+prepare_data: true
+readme_url: https://github.com/shubhamgusain2112/Album_Similarity_Retrieval#run-locally-with-apple-music

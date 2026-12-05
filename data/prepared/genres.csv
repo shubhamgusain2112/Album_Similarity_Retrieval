@@ -1,0 +1,164 @@
+genre_id,name,parent_id,column_index
+1,Avant-Garde,38,0
+2,International,,1
+3,Blues,,2
+4,Jazz,,3
+5,Classical,,4
+6,Novelty,38,5
+7,Comedy,20,6
+8,Old-Time / Historic,,7
+9,Country,,8
+10,Pop,,9
+11,Disco,14,10
+12,Rock,,11
+13,Easy Listening,,12
+14,Soul-RnB,,13
+15,Electronic,,14
+16,Sound Effects,6,15
+17,Folk,,16
+18,Soundtrack,1235,17
+19,Funk,14,18
+20,Spoken,,19
+21,Hip-Hop,,20
+22,Audio Collage,38,21
+25,Punk,12,22
+26,Post-Rock,12,23
+27,Lo-Fi,12,24
+30,Field Recordings,38,25
+31,Metal,12,26
+32,Noise,38,27
+33,Psych-Folk,17,28
+36,Krautrock,12,29
+37,Jazz: Vocal,4,30
+38,Experimental,,31
+41,Electroacoustic,38,32
+42,Ambient Electronic,15,33
+43,Radio Art,65,34
+45,Loud-Rock,12,35
+46,Latin America,2,36
+47,Drone,38,37
+49,Free-Folk,17,38
+53,Noise-Rock,45,39
+58,Psych-Rock,12,40
+63,Bluegrass,9,41
+64,Electro-Punk,25,42
+65,Radio,20,43
+66,Indie-Rock,12,44
+70,Industrial,12,45
+71,No Wave,25,46
+74,Free-Jazz,4,47
+76,Experimental Pop,10,48
+77,French,2,49
+79,Reggae - Dub,2,50
+81,Afrobeat,92,51
+83,Nerdcore,21,52
+85,Garage,12,53
+86,Indian,2,54
+88,New Wave,12,55
+89,Post-Punk,25,56
+90,Sludge,53,57
+92,African,2,58
+94,Freak-Folk,17,59
+97,Jazz: Out,4,60
+98,Progressive,12,61
+100,Alternative Hip-Hop,21,62
+101,Death-Metal,31,63
+102,Middle East,2,64
+103,Singer-Songwriter,17,65
+107,Ambient,1235,66
+109,Hardcore,25,67
+111,Power-Pop,25,68
+113,Space-Rock,26,69
+117,Polka,2,70
+118,Balkan,2,71
+125,Unclassifiable,38,72
+130,Europe,2,73
+137,Americana,9,74
+138,Spoken Weird,20,75
+166,Interview,65,76
+167,Black-Metal,31,77
+169,Rockabilly,9,78
+170,Easy Listening: Vocal,13,79
+171,Brazilian,2,80
+172,Asia-Far East,2,81
+173,N. Indian Traditional,86,82
+174,South Indian Traditional,86,83
+175,Bollywood,86,84
+176,Pacific,2,85
+177,Celtic,2,86
+178,Be-Bop,4,87
+179,Big Band/Swing,4,88
+180,British Folk,17,89
+181,Techno,15,90
+182,House,15,91
+183,Glitch,15,92
+184,Minimal Electronic,15,93
+185,Breakcore - Hard,15,94
+186,Sound Poetry,38,95
+187,20th Century Classical,5,96
+188,Poetry,20,97
+189,Talk Radio,65,98
+214,North African,92,99
+224,Sound Collage,38,100
+232,Flamenco,2,101
+236,IDM,15,102
+240,Chiptune,297,103
+247,Musique Concrete,38,104
+250,Improv,38,105
+267,New Age,1235,106
+286,Trip-Hop,15,107
+296,Dance,15,108
+297,Chip Music,15,109
+311,Lounge,13,110
+314,Goth,12,111
+322,Composed Music,5,112
+337,Drum & Bass,15,113
+359,Shoegaze,12,114
+360,Kid-Friendly,6,115
+361,Thrash,109,116
+362,Synth Pop,10,117
+374,Banter,20,118
+377,Deep Funk,19,119
+378,Spoken Word,20,120
+400,Chill-out,182,121
+401,Bigbeat,181,122
+404,Surf,85,123
+428,Radio Theater,20,124
+439,Grindcore,31,125
+440,Rock Opera,12,126
+441,Opera,5,127
+442,Chamber Music,5,128
+443,Choral Music,5,129
+444,Symphony,5,130
+456,Minimalism,38,131
+465,Musical Theater,20,132
+468,Dubstep,15,133
+491,Skweee,468,134
+493,Western Swing,651,135
+495,Downtempo,15,136
+502,Cumbia,46,137
+504,Latin,2,138
+514,Sound Art,38,139
+524,Romany (Gypsy),130,140
+538,Compilation,18,141
+539,Rap,21,142
+542,Breakbeat,21,143
+567,Gospel,3,144
+580,Abstract Hip-Hop,21,145
+602,Reggae - Dancehall,79,146
+619,Spanish,130,147
+651,Country & Western,9,148
+659,Contemporary Classical,5,149
+693,Wonky,21,150
+695,Jungle,15,151
+741,Klezmer,130,152
+763,Holiday,16,153
+808,Salsa,46,154
+810,Nu-Jazz,13,155
+811,Hip-Hop Beats,21,156
+906,Modern Jazz,4,157
+1032,Turkish,102,158
+1060,Tango,46,159
+1156,Fado,130,160
+1193,Christmas,763,161
+1235,Instrumental,,162

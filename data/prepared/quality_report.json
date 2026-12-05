@@ -1,0 +1,34 @@
+{
+  "metadata_track_count": 25000,
+  "metadata_missing_id_rows": 0,
+  "metadata_excluded_subsets": {
+    "<empty>": 1,
+    "large": 81574
+  },
+  "genre_vocabulary_count": 163,
+  "audio_valid_track_count": 25000,
+  "audio_exclusions": {},
+  "albums_below_min_tracks": 1755,
+  "prepared_album_count": 3397,
+  "prepared_track_count": 22528,
+  "tracks_without_genres": 0,
+  "unknown_genre_assignments_removed": 0,
+  "unknown_genre_ids": [],
+  "min_tracks": 3,
+  "include_parent_genres": false,
+  "audio_validation": "existence + nonempty file + MP3 signature; not full decoding",
+  "decisions": [
+    "Only tracks with an existing readable MP3 candidate are retained",
+    "Album genres are the union of usable track genre labels",
+    "Unknown genre IDs are removed without inventing replacements"
+  ],
+  "validation": {
+    "valid": true,
+    "track_count": 22528,
+    "album_count": 3397
+  },
+  "track_info": {
+    "with_title": 22528,
+    "with_fma_url": 22528
+  }
+}

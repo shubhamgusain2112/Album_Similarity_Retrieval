@@ -71,6 +71,8 @@ def load_metadata(raw_metadata_dir):
         if missing:
             raise ValueError(f"FMA tracks.csv missing fields: {', '.join(missing)}")
 
+        optional = {key: columns.get(("track", key)) for key in ("title", "number")}
+        optional["artist_name"] = columns.get(("artist", "name"))
         records = []
         seen = set()
         ignored_missing_ids = 0
@@ -99,6 +101,8 @@ def load_metadata(raw_metadata_dir):
                 "artist_id": artist_id,
                 "genre_ids": _genre_ids(row[columns[("track", "genres")]], track_id),
                 "album_title": row[columns[("album", "title")]].strip(),
+                "info": {key: (row[index].strip() if index is not None else "")
+                         for key, index in optional.items()},
             })
 
     with genre_file.open(encoding="utf-8-sig", newline="") as handle:
@@ -172,6 +176,7 @@ def validate_audio_files(tracks, audio_dir):
             "audio_path": str(path),
             "genre_ids": list(track["genre_ids"]),
             "album_title": track.get("album_title", ""),
+            "info": dict(track.get("info", {})),
         })
     return valid, excluded
 
@@ -273,6 +278,36 @@ def prepare_metadata(raw_metadata_dir, audio_dir, config):
     return catalog
 
 
+def load_track_urls(raw_metadata_dir):
+    """{track_id: FMA track page URL} from raw_tracks.csv in fma_metadata, or {} when that
+    file is absent. Old http:// links are upgraded to https://."""
+    path = Path(raw_metadata_dir) / "raw_tracks.csv"
+    if not path.is_file():
+        return {}
+    urls = {}
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        if not {"track_id", "track_url"}.issubset(reader.fieldnames or []):
+            return {}
+        for row in reader:
+            track_id, url = _id(row["track_id"]), (row["track_url"] or "").strip()
+            if track_id and url.startswith(("http://", "https://")):
+                urls[track_id] = "https://" + url.split("://", 1)[1]
+    return urls
+
+
+def build_track_info(tracks, urls):
+    """track_info rows (title, track number, artist name, FMA page) for the UI's track lists."""
+    rows = []
+    for track in tracks:
+        info = track.get("info", {})
+        number = _id(info.get("number", ""))
+        rows.append({"track_id": track["track_id"], "title": info.get("title", ""),
+                     "number": number if number.isdigit() else "",
+                     "artist_name": info.get("artist_name", ""), "url": urls.get(track["track_id"], "")})
+    return rows
+
+
 def build_genre_representation(albums, genres):
     """Build a float32 [albums, genres] union-label matrix and row-aligned index."""
     columns = {genre["genre_id"]: int(genre["column_index"]) for genre in genres}
@@ -340,6 +375,7 @@ def save_prepared_data(catalog, genre_matrix, genre_index, config, output_dir):
             row["audio_path"] = (raw_root / relative_audio).as_posix()
         tracks.append(row)
     write_table(output / "tracks.csv", "tracks", tracks)
+    write_table(output / "track_info.csv", "track_info", catalog.get("track_info", []))
     write_table(output / "albums.csv", "albums", catalog["albums"])
     album_metadata = {
         album["album_id"]: {
@@ -372,7 +408,7 @@ def save_prepared_data(catalog, genre_matrix, genre_index, config, output_dir):
         "num_genres": len(catalog["genres"]),
         "genre_matrix_shape": list(genre_matrix.shape),
         "files": {name: name for name in (
-            "tracks.csv", "albums.csv", "genres.csv", "album_genre_index.csv",
+            "tracks.csv", "track_info.csv", "albums.csv", "genres.csv", "album_genre_index.csv",
             "album_genres.npy", "quality_report.json", "album_metadata.json")},
     }
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -384,6 +420,11 @@ def run_pipeline(config, project_root):
     root = Path(project_root).resolve()
     paths = config["paths"]
     catalog = prepare_metadata(root / paths["metadata_dir"], root / paths["audio_dir"], config)
+    catalog["track_info"] = build_track_info(catalog["tracks"], load_track_urls(root / paths["metadata_dir"]))
+    catalog["report"]["track_info"] = {
+        "with_title": sum(bool(row["title"]) for row in catalog["track_info"]),
+        "with_fma_url": sum(bool(row["url"]) for row in catalog["track_info"]),
+    }
     matrix, index = build_genre_representation(catalog["albums"], catalog["genres"])
     return save_prepared_data(catalog, matrix, index, config, root / paths["output_dir"])
 

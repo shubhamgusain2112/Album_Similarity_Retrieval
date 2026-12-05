@@ -81,7 +81,7 @@ python -m album_similarity.ui --config configs/ui.yaml
 
 Use Streamlit 1.40 or later and open the printed Local URL. The Search tab takes its query album from the FMA library or from Apple Music (switch at the top). Under the search, one row holds the track-count pills, a Settings pop-out (seed, mean/medoid, genre weight, hide same artist) and a Surprise me pop-out with the two strategies; every control has a help tooltip and a line below shows the current settings. Then come the query album, the Surprise pick when one was asked for, and the Top-K. Every album card has a player whose track list is sorted by similarity to the query album vector, so the closest track plays first; FMA audio comes from `data/raw/fma_medium`. Other tabs show saved experiments and dataset information.
 
-The UI reads prepared metadata, track embeddings and album representations and never runs experiments. MERT runs only for Apple Music queries (next section).
+Track lists show titles from `data/prepared/track_info.csv` and link each track to its FMA page. The hosted version (`hosted/streamlit_app.py`, `configs/ui_hosted.yaml`) searches FMA albums only: it has an Apple Music tab pointing to the README's local setup, and its players link to FMA instead of playing local files. The UI reads prepared metadata, track embeddings and album representations and never runs experiments. MERT runs only for Apple Music queries (next section).
 
 ## Apple Music
 

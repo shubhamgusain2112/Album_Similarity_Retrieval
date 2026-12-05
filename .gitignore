@@ -1,5 +1,4 @@
 .venv/
-data/
 # Python
 __pycache__/
 *.py[cod]
@@ -9,9 +8,22 @@ __pycache__/
 
 # Local datasets and generated artifacts
 data/raw/
-data/prepared/
-data/embeddings/
-data/representations/
+data/representations/*
+!data/representations/.gitkeep
+data/embeddings/default/
+# Prepared metadata is pushed: the hosted app (hosted/streamlit_app.py) needs it. Everything
+# else in data/prepared stays local. Embeddings and album representations are rebuilt from
+# the committed raw matrix (album_similarity/hosting.py).
+data/prepared/*
+!data/prepared/.gitkeep
+!data/prepared/albums.csv
+!data/prepared/album_genre_index.csv
+!data/prepared/album_genres.npy
+!data/prepared/genres.csv
+!data/prepared/tracks.csv
+!data/prepared/track_info.csv
+!data/prepared/quality_report.json
+!data/prepared/manifest.json
 outputs/experiments/stability.csv
 outputs/retrieval/
 outputs/queries/

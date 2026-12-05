@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "module": "data",
+  "min_tracks": 3,
+  "include_parent_genres": false,
+  "num_tracks": 22528,
+  "num_albums": 3397,
+  "num_genres": 163,
+  "genre_matrix_shape": [
+    3397,
+    163
+  ],
+  "files": {
+    "tracks.csv": "tracks.csv",
+    "track_info.csv": "track_info.csv",
+    "albums.csv": "albums.csv",
+    "genres.csv": "genres.csv",
+    "album_genre_index.csv": "album_genre_index.csv",
+    "album_genres.npy": "album_genres.npy",
+    "quality_report.json": "quality_report.json",
+    "album_metadata.json": "album_metadata.json"
+  }
+}

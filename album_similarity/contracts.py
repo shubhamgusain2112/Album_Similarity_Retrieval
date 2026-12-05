@@ -110,6 +110,7 @@ class QueryRepresentation:
 # Every column is required unless its value is explicitly allowed to be empty.
 TABLE_COLUMNS = {
     "tracks": ("track_id", "album_id", "artist_id", "audio_path", "genre_ids"),
+    "track_info": ("track_id", "title", "number", "artist_name", "url"),
     "albums": ("album_id", "title", "artist_ids", "track_ids", "genre_ids", "usable_track_count"),
     "genres": ("genre_id", "name", "parent_id", "column_index"),
     "album_genre_index": ("row_index", "album_id", "has_genres"),

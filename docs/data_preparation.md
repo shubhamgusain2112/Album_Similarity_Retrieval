@@ -9,6 +9,7 @@ The repository already uses these paths in `configs/data.yaml`:
 
 - `data/raw/fma_metadata/tracks.csv` — official FMA metadata, two-level CSV header
 - `data/raw/fma_metadata/genres.csv` — genre ID, title, parent hierarchy
+- `data/raw/fma_metadata/raw_tracks.csv` — optional; supplies each track's FMA page (`track_url`) for the UI
 - `data/raw/fma_medium/<3-digit-prefix>/<6-digit-track-id>.mp3` — MP3 files
 
 Get the **FMA Medium** archive and metadata from the [official FMA repository](https://github.com/mdeff/fma).
@@ -63,6 +64,7 @@ The data pipeline writes these into `data/prepared/`:
 | File | Contract |
 |---|---|
 | `tracks.csv` | `track_id,album_id,artist_id,audio_path,genre_ids` |
+| `track_info.csv` | `track_id,title,number,artist_name,url`: display data for the UI (track title and number, artist name, FMA page). Empty cells where the metadata has nothing; `url` stays empty without `raw_tracks.csv`. |
 | `albums.csv` | `album_id,title,artist_ids,track_ids,genre_ids,usable_track_count` |
 | `album_metadata.json` | Per-album `title`, `track_count`, and `track_ids`, keyed by `album_id`. The count refers to usable tracks after audio validation. |
 | `genres.csv` | `genre_id,name,parent_id,column_index` |

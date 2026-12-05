@@ -1,0 +1,5 @@
+# Hosted app only (Streamlit Community Cloud). The local app uses pyproject.toml / uv.lock.
+numpy
+PyYAML
+matplotlib
+streamlit>=1.40
