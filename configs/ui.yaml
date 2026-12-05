@@ -16,4 +16,4 @@ apple_music:
   country: us                     # default storefront for searches
   query_pipeline_config: configs/query_pipeline.yaml  # embedding profile, cache_dir
   genre_map: configs/apple_genres.yaml
-  preview_dir: outputs/query_cache/apple_music  # converted previews (gitignored)
+  preview_dir: outputs/query_cache/apple_music  # downloaded previews, deleted when the app quits

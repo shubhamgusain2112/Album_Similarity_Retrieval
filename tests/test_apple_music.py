@@ -1,6 +1,7 @@
 """Apple Music source and tab. Offline: Apple's API answers are saved samples, MERT is a
 fake encoder, and retrieval is the real query_pipeline + retrieval.retrieve."""
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -177,13 +178,22 @@ def write_library(root):
     for row in albums:
         row["genre_ids"] = [GENRES[column[row["album_id"]]][0]]
     write_table(root / "data/prepared/albums.csv", "albums", albums)
+    tracks = []
+    for row in albums:
+        for tid in row["track_ids"]:
+            path = root / f"data/raw/fma_medium/{int(tid):06d}.mp3"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"ID3")
+            tracks.append({"track_id": tid, "album_id": row["album_id"], "artist_id": row["artist_ids"][0],
+                           "audio_path": str(path.relative_to(root)), "genre_ids": row["genre_ids"]})
+    write_table(root / "data/prepared/tracks.csv", "tracks", tracks)
     write_table(root / "data/prepared/genres.csv", "genres",
                 [{"genre_id": g, "name": n, "parent_id": "", "column_index": i} for i, (g, n) in enumerate(GENRES)])
-    (root / "inputs").mkdir()
-    (root / "inputs/library_embedding_profile.json").write_text(json.dumps(PROFILE))
     settings = yaml.safe_load(open(__file__.rsplit("tests", 1)[0] + "configs/query_pipeline.yaml"))
     (root / "configs").mkdir()
+    (root / settings["paths"]["embedding_profile"]).write_text(json.dumps(PROFILE))
     (root / "configs/query_pipeline.yaml").write_text(yaml.safe_dump(settings))
+    shutil.copy(__file__.rsplit("tests", 1)[0] + "configs/retrieval.yaml", root / "configs/retrieval.yaml")
     (root / "configs/apple_genres.yaml").write_text(
         yaml.safe_dump({"apple_to_fma": {"Hip-Hop/Rap": ["Hip-Hop", "Rap"]}}))
     return settings
@@ -277,10 +287,10 @@ def test_cli_pipeline_with_the_apple_adapter(library, monkeypatch):
     assert (library / f"outputs/query_cache/apple_music/nl/{ALBUM_ID}/11.wav").is_file()
 
 
-# --- the tab ------------------------------------------------------------------------
+# --- Search tab: both sources --------------------------------------------------------
 
 class TabStreamlit(FakeStreamlit):
-    """FakeStreamlit plus the few widgets the Apple tab uses."""
+    """FakeStreamlit plus the few widgets the Search tab uses; buttons click by key or label."""
 
     def _child(self, prefix):
         return TabStreamlit(self.log, self.session_state, self.clicks, prefix, self.context)
@@ -290,10 +300,32 @@ class TabStreamlit(FakeStreamlit):
 
     def button(self, label, **kw):
         self._record("button", label, **kw)
-        return self.clicks.get(kw.get("key") or label, False) and not kw.get("disabled", False)
+        clicked = (self.clicks.get(kw.get("key")) or self.clicks.get(label, False)) and not kw.get("disabled")
+        if clicked and kw.get("on_click"):
+            kw["on_click"]()
+        return bool(clicked)
 
     def spinner(self, text=""):
         return self._child("")
+
+    def _keep_help(self, result, kw):
+        self.log[-1][2]["help"] = kw.get("help")
+        return result
+
+    def selectbox(self, label, options, index=0, key=None, format_func=str, **kw):
+        return self._keep_help(super().selectbox(label, options, index, key, format_func, **kw), kw)
+
+    def multiselect(self, label, options, default=None, key=None, format_func=str, **kw):
+        return self._keep_help(super().multiselect(label, options, default, key, format_func, **kw), kw)
+
+    def checkbox(self, label, value=False, key=None, **kw):
+        return self._keep_help(super().checkbox(label, value, key, **kw), kw)
+
+    def toggle(self, label, value=False, key=None, **kw):
+        return self._keep_help(super().toggle(label, value, key, **kw), kw)
+
+    def segmented_control(self, label, options, default=None, key=None, format_func=str, **kw):
+        return self._keep_help(super().segmented_control(label, options, default, key, format_func, **kw), kw)
 
     def progress(self, value, text=None):
         self._record("progress", value, text=text)
@@ -310,80 +342,245 @@ def tab_st(monkeypatch):
 def tab_config():
     return {"paths": {"prepared_dir": "data/prepared", "embeddings_dir": "data/embeddings/default",
                       "representation_dir": "data/representations/default",
-                      "experiment_dir": "outputs/experiments"},
+                      "retrieval_config": "configs/retrieval.yaml", "experiment_dir": "outputs/experiments"},
             "framework": "streamlit", "retrieval_backend": "auto", "seed": 42, "top_k": 3,
             "apple_music": {"country": "us"}}
 
 
-def render(st, library, **kw):
-    data = ui.load_demo_data(tab_config(), library)
-    lookup = lambda album_id, country: am.lookup_album(album_id, country,
-                                                       fetch=fake_fetch_json({am.LOOKUP_URL: LOOKUP}))
-    search = lambda term, country: am.search_albums(term, country, fetch=fake_fetch_json(
-        {am.SEARCH_URL: {"results": [collection()]}}))
-    ui_apple.render_apple_tab(data, tab_config(), library, encoder=kw.get("encoder", FakeEncoder(library)),
-                              lookup=lookup, search=search, fetch=fake_download, convert=fake_convert)
-    return data
+def fake_network(monkeypatch, encoder=None, fake_encoder=True):
+    monkeypatch.setattr(am, "fetch_json", fake_fetch_json(
+        {am.LOOKUP_URL: LOOKUP, am.SEARCH_URL: {"results": [collection()]}}))
+    monkeypatch.setattr(am, "download", fake_download)
+    monkeypatch.setattr(am, "to_wav", fake_convert)
+    if fake_encoder:
+        monkeypatch.setattr(ui_apple, "_load_encoder", lambda st, profile: encoder)
 
 
 def markdown_text(st):
     return " ".join(str(c[1][0]) for c in st.calls("markdown"))
 
 
-def test_tab_link_then_embed_shows_fma_results(tab_st, library):
-    tab_st.session_state["am_query"] = LINK
+def boxes(st, kind):
+    """{container key: [markdown and widget calls inside it]} for album boxes of one kind."""
+    found = {}
+    for name, args, kw in st.log:
+        head = name.split(".")[0] if name.startswith("as-box-") else None
+        if head is None:
+            for part in name.split("."):
+                if part.startswith("as-box-"):
+                    head = part
+        if head and head.startswith(f"as-box-{kind}-"):
+            found.setdefault(head, []).append((name.split(".")[-1], args, kw))
+    return found
+
+
+class KeyedContainers(TabStreamlit):
+    """Containers record their key as the prefix, so calls inside can be grouped per card."""
+
+    def _child(self, prefix):
+        return KeyedContainers(self.log, self.session_state, self.clicks, prefix, self.context)
+
+    def container(self, key=None, **kw):
+        parent = self.prefix or (self.context[-1] if self.context else "")
+        return self._child(f"{parent}{key}." if key else parent)
+
+
+@pytest.fixture
+def keyed_st(monkeypatch):
+    st = KeyedContainers()
+    monkeypatch.setitem(sys.modules, "streamlit", st)
+    return st
+
+
+def test_ranked_tracks_and_options_put_the_closest_first():
+    vectors = np.array([[1.0, 0.0], [0.6, 0.8], [0.8, 0.6]])
+    ranked = ui.ranked_tracks(["a", "b", "c"], vectors, np.array([0.0, 1.0]))
+    assert [tid for tid, _ in ranked] == ["b", "c", "a"]
+    tracks = {t: {"label": f"Track {i + 1}", "source": f"{t}.mp3"} for i, t in enumerate("abc")}
+    options = ui.track_options(tracks, ranked, used={"c"})
+    assert [o["track_id"] for o in options] == ["b", "c", "a"]
+    assert options[0]["label"] == "Track 2 · similarity 0.80 · closest"
+    assert options[1]["label"].endswith("· used") and "closest" not in options[1]["label"]
+    assert [o["track_id"] for o in ui.track_options(tracks, None)] == ["a", "b", "c"]
+
+
+def test_fma_search_has_players_that_start_on_the_closest_track(keyed_st, library):
+    keyed_st.session_state["query_album"] = "30"
+    ui.build_app(tab_config(), library)
+    assert not keyed_st.calls("error"), keyed_st.calls("error")
+    from album_similarity.retrieval import load_retrieval_artifacts, build_query_representation
+    artifacts = load_retrieval_artifacts(library / "data/representations/default", library / "data/prepared")
+    vector, _ = build_query_representation(RetrievalRequest(query_album_id="30"), artifacts)
+
+    query_box = next(iter(boxes(keyed_st, "query").values()))
+    assert any("as-query" in str(args[0]) for name, args, _ in query_box if name == "markdown")
+    listen = [kw for name, args, kw in query_box if name == "selectbox"][0]
+    assert len(listen["options"]) == 6 and listen["value"] == listen["options"][0]
+
+    results = boxes(keyed_st, "result")
+    assert len(results) == 3
+    for calls in results.values():
+        card = next(args[0] for name, args, _ in calls if name == "markdown")
+        album_id = re.search(r"Album (\d+) - Artist", card).group(1)
+        listen = next(kw for name, _, kw in calls if name == "selectbox")
+        track_ids = artifacts["valid_track_ids"][album_id]
+        rows = [artifacts["track_row"][t] for t in track_ids]
+        sims = artifacts["track_embeddings"][rows] @ vector
+        assert listen["value"] == track_ids[int(np.argmax(sims))]
+        assert any(name == "audio" for name, _, _ in calls)          # dataset file played inside the card
+
+
+def test_settings_row_matches_8ea15b0_and_every_setting_has_help(tab_st, library):
+    tab_st.session_state["query_album"] = "30"
+    ui.build_app(tab_config(), library)
+    pills = tab_st.widget("How many tracks should be used?", "segmented_control")
+    assert pills[2]["options"] == ["one", "three", "five", "half", "full"] and pills[2]["help"]
+    assert [c[1][0] for c in tab_st.calls("popover")] == ["Settings", "Surprise me"]
+    assert all(c[2]["help"] for c in tab_st.calls("popover"))
+    inside = [c for c in tab_st.log if "popover:" in c[0] and c[0].split(".")[-1] in
+              ("radio", "number_input", "slider", "toggle", "button")]
+    assert {c[1][0] for c in inside} == {"Sampling seed", "Album vector", "Genre weight",
+                                         "Hide albums by the same artist", *ui.SURPRISE_BUTTONS.values()}
+    assert all(c[2].get("help") for c in inside)
+    summary = [c[1][0] for c in tab_st.calls("caption") if "uses 6 of 6 tracks" in str(c[1][0])]
+    assert summary == ["uses 6 of 6 tracks - mean vector - genre weight 0.50"]
+    assert tab_st.widget("Query album from", "segmented_control")[2]["help"]
+
+
+def test_surprise_pick_renders_in_its_own_box(keyed_st, library):
+    keyed_st.session_state["query_album"] = "30"
+    keyed_st.clicks[ui.SURPRISE_BUTTONS["surprise_a"]] = True
+    ui.build_app(tab_config(), library)
+    assert keyed_st.session_state["surprise_run"] == {"album_id": "30", "strategy": "surprise_a"}
+    assert "Surprise pick (Same genre, new sound)" in markdown_text(keyed_st)
+    assert not keyed_st.calls("error"), keyed_st.calls("error")
+    picks = boxes(keyed_st, "surprise")
+    infos = [c for c in keyed_st.calls("info") if "thresholds" in str(c[1][0])]
+    assert len(picks) == 1 or infos                                  # a pick, or an explained empty result
+    if picks:
+        calls = next(iter(picks.values()))
+        assert any(name == "selectbox" for name, _, _ in calls) and any(name == "audio" for name, _, _ in calls)
+        order = [name for name, _, _ in keyed_st.log if "as-box-" in name]
+        first_surprise = next(i for i, n in enumerate(order) if "as-box-surprise-" in n)
+        first_result = next(i for i, n in enumerate(order) if "as-box-result-" in n)
+        assert first_surprise < first_result                         # the pick sits above the Top-K
+    text = markdown_text(keyed_st)
+    assert text.index("Surprise pick") < text.index("Top 3 similar albums")
+
+
+def test_apple_query_uses_the_fma_card_and_players(keyed_st, library, monkeypatch):
+    fake_network(monkeypatch, FakeEncoder(library))
+    keyed_st.session_state.update(query_source="apple", am_query=LINK)
+    keyed_st.clicks["am_find"] = True
+    ui.build_app(tab_config(), library)
+    assert keyed_st.session_state["am_lookup"] == (ALBUM_ID, "nl") and not keyed_st.calls("error")
+    assert "Night Drives" in markdown_text(keyed_st) and not boxes(keyed_st, "query")   # waits for Embed
+
+    keyed_st.clicks.clear()
+    keyed_st.clicks["am_embed"] = True
+    keyed_st.log.clear()
+    ui.build_app(tab_config(), library)
+    assert not keyed_st.calls("error"), keyed_st.calls("error")
+    query_box = next(iter(boxes(keyed_st, "query").values()))
+    card = next(args[0] for name, args, _ in query_box if name == "markdown")
+    assert 'class="as-query"' in card and "Selected album - Apple Music" in card and "3 of 3" in card
+    assert "Artist Some Artist" in card and "Hip-Hop" in card
+    listen = next(kw for name, _, kw in query_box if name == "selectbox")
+    assert sorted(listen["options"]) == ["11", "12", "14"]
+    results = boxes(keyed_st, "result")
+    first = next(args[0] for name, args, _ in next(iter(results.values())) if name == "markdown")
+    assert "#1" in first and "Album 30" in first
+    assert keyed_st.widget("How many tracks should be used?", "segmented_control")[2]["options"][-1] == "full"
+    assert not [c for c in keyed_st.log if c[1] and c[1][0] == "Hide albums by the same artist"]
+
+    keyed_st.clicks.clear()                                  # settings change: no new embedding
+    keyed_st.session_state["am_track_setting"] = "one"
+    keyed_st.log.clear()
+    fake_network(monkeypatch, None)
+    ui.build_app(tab_config(), library)
+    card = next(args[0] for name, args, _ in next(iter(boxes(keyed_st, "query").values())) if name == "markdown")
+    assert "1 of 3" in card
+
+
+def test_apple_search_text_offers_results(tab_st, library, monkeypatch):
+    fake_network(monkeypatch)
+    tab_st.session_state.update(query_source="apple", am_query="night drives")
     tab_st.clicks["am_find"] = True
-    render(tab_st, library)
-    assert tab_st.session_state["am_lookup"] == (ALBUM_ID, "nl")
-    assert "Night Drives" in markdown_text(tab_st) and not tab_st.calls("error")
-    assert tab_st.widget("Listen")[2]["options"] == ["11", "12", "14"]
-    assert not any("as-card" in str(c[1][0]) for c in tab_st.calls("markdown"))   # waits for the button
-
-    tab_st.clicks.clear()
-    tab_st.clicks["am_embed"] = True
-    tab_st.log.clear()
-    render(tab_st, library)
-    text = markdown_text(tab_st)
-    assert not tab_st.calls("error"), tab_st.calls("error")
-    assert "Apple Music album" in text and "3 of" in text and "Top 3 similar FMA albums" in text
-    cards = [str(c[1][0]) for c in tab_st.calls("markdown") if 'class="as-card"' in str(c[1][0])]
-    assert len(cards) == 3 and "Album 30" in cards[0] and "#1" in cards[0]
-    assert any("Rap" in str(c[1][0]) for c in tab_st.calls("warning"))
-
-    tab_st.clicks.clear()                                  # settings change: no new embedding
-    tab_st.session_state["am_track_setting"] = "one"
-    encoder = FakeEncoder(library)
-    tab_st.log.clear()
-    render(tab_st, library, encoder=encoder)
-    assert encoder.calls == 0 and "1 of" in markdown_text(tab_st)
-
-
-def test_tab_search_text_offers_results(tab_st, library):
-    tab_st.session_state["am_query"] = "night drives"
-    tab_st.clicks["am_find"] = True
-    render(tab_st, library)
-    pick = tab_st.widget("Search results")
-    assert pick[2]["options"] == [ALBUM_ID]
+    ui.build_app(tab_config(), library)
+    assert tab_st.widget("Search results")[2]["options"] == [ALBUM_ID]
     assert "am_lookup" not in tab_st.session_state
 
 
-def test_tab_explains_a_missing_embedding_profile(tab_st, library):
-    (library / "inputs/library_embedding_profile.json").unlink()
-    render(tab_st, library)
+def test_apple_query_explains_a_missing_embedding_profile(tab_st, library):
+    (library / "configs/library_embedding_profile.json").unlink()
+    tab_st.session_state["query_source"] = "apple"
+    ui.build_app(tab_config(), library)
     assert tab_st.calls("warning") and "embedding profile" in str(tab_st.calls("caption"))
     assert not tab_st.calls("text_input")
 
 
-def test_tab_needs_the_shared_backend(tab_st, library):
+def test_apple_query_needs_the_shared_backend(tab_st, library):
     data = ui.load_demo_data(tab_config(), library)
     data["backend"] = type("Baseline", (), {"supports_genre_and_surprise": False})()
-    ui_apple.render_apple_tab(data, tab_config(), library)
+    assert ui_apple.render_apple_query(data, tab_config(), library) is None
     assert "shared retrieval backend" in str(tab_st.calls("info"))
 
 
-def test_apple_tab_is_a_top_level_tab(tab_st, library):
+def test_apple_query_reports_missing_audio_packages_once(tab_st, library, monkeypatch):
+    fake_network(monkeypatch, fake_encoder=False)
+    monkeypatch.setattr(ui_apple, "missing_audio_packages", lambda: ["torch", "librosa"])
+    tab_st.session_state.update(query_source="apple", am_lookup=(ALBUM_ID, "nl"))
+    tab_st.clicks["am_embed"] = True
     ui.build_app(tab_config(), library)
-    assert any(name.startswith("tab:Apple Music.") for name, _, _ in tab_st.log)
+    errors = tab_st.calls("error")
+    assert len(errors) == 1 and "torch, librosa" in errors[0][1][0] and sys.executable in errors[0][1][0]
+    assert not (library / "outputs/query_cache/apple_music").exists()     # nothing downloaded
+
+
+def test_search_is_one_tab_and_the_page_starts_near_the_top(tab_st, library):
+    ui.build_app(tab_config(), library)
+    tops = {name.split(".")[0] for name, _, _ in tab_st.log if name.startswith("tab:")}
+    assert tops == {"tab:Search", "tab:Data", "tab:Experiment Results"}
+    css = ui.PAGE_CSS.replace("{{", "{").replace("}}", "}")
+    assert "padding-top: 1.25rem" in css and '[data-testid="stHeader"] { display: none; }' in css
+    assert tab_st.widget("Query album from", "segmented_control")[2]["value"] == "fma"
+
+
+def test_previews_are_deleted_when_the_app_quits(library, monkeypatch):
+    previews = library / "outputs/query_cache/apple_music/nl" / ALBUM_ID
+    previews.mkdir(parents=True)
+    (previews / "11.wav").write_bytes(b"RIFF")
+    seen = {}
+
+    def run_streamlit(cmd, **kw):
+        seen["during"] = (library / "outputs/query_cache/apple_music").exists()
+        (previews.parent / "new").mkdir(parents=True)          # downloads made while running
+        raise KeyboardInterrupt                                  # the user presses Ctrl+C
+    monkeypatch.setattr(ui.subprocess, "run", run_streamlit)
+    monkeypatch.setattr("importlib.util.find_spec", lambda name: object())
+    monkeypatch.setattr("importlib.metadata.version", lambda name: "1.67.0")
+    ui.launch(tab_config(), library)
+    assert seen["during"] is False                              # leftovers cleared at start
+    assert not (library / "outputs/query_cache/apple_music").exists()
+    assert (library / "outputs/query_cache").is_dir()           # embedding cache untouched
+
+
+def test_clear_previews_refuses_paths_outside_the_project(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    project = tmp_path / "project"
+    project.mkdir()
+    assert am.clear_previews(project, "../outside") is False and outside.is_dir()
+    assert am.clear_previews(project, ".") is False and project.is_dir()
+
+
+def test_profile_is_shipped_in_configs():
+    root = __file__.rsplit("tests", 1)[0]
+    settings = yaml.safe_load(open(root + "configs/query_pipeline.yaml"))
+    assert settings["paths"]["embedding_profile"] == "configs/library_embedding_profile.json"
+    profile = json.load(open(root + "configs/library_embedding_profile.json"))
+    from album_similarity.query_audio import MertEncoder
+    assert MertEncoder(profile).profile["dimension"] == 768
 
 
 def test_shipped_ui_config_has_the_apple_settings():
@@ -391,16 +588,3 @@ def test_shipped_ui_config_has_the_apple_settings():
     config, _ = load_config(__file__.rsplit("tests", 1)[0] + "configs/ui.yaml", "ui")
     assert type(config["top_k"]) is int
     assert set(config["apple_music"]) == {"country", "query_pipeline_config", "genre_map", "preview_dir"}
-
-
-def test_tab_reports_missing_audio_packages_once(tab_st, library, monkeypatch):
-    monkeypatch.setattr(ui_apple, "missing_audio_packages", lambda: ["torch", "librosa"])
-    tab_st.session_state["am_lookup"] = (ALBUM_ID, "nl")
-    tab_st.clicks["am_embed"] = True
-    data = ui.load_demo_data(tab_config(), library)
-    ui_apple.render_apple_tab(data, tab_config(), library,
-                              lookup=lambda a, c: am.lookup_album(a, c, fetch=fake_fetch_json({am.LOOKUP_URL: LOOKUP})),
-                              fetch=fake_download, convert=fake_convert)
-    errors = tab_st.calls("error")
-    assert len(errors) == 1 and "torch, librosa" in errors[0][1][0] and sys.executable in errors[0][1][0]
-    assert not (library / "outputs/query_cache/apple_music").exists()     # nothing downloaded

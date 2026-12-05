@@ -4,7 +4,7 @@ project_root: ..
 paths:
   prepared_dir: data/prepared
   representation_dir: data/representations/default
-  embedding_profile: inputs/library_embedding_profile.json
+  embedding_profile: configs/library_embedding_profile.json  # pushed: every copy must embed like the library
   cache_dir: outputs/query_cache
   output_dir: outputs/queries
 input:

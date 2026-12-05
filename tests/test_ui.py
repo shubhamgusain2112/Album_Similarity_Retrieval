@@ -127,6 +127,11 @@ class FakeStreamlit:
     def expander(self, label):
         return self._child(f"expander:{label}.")
 
+    def popover(self, label, **kw):
+        self._record("popover", label, **kw)
+        parent = self.prefix or (self.context[-1] if self.context else "")
+        return self._child(f"{parent}popover:{label}.")
+
     def __enter__(self):
         self.context.append(self.prefix)
         return self
@@ -623,10 +628,16 @@ def test_track_setting_resets_when_album_is_too_short(fake_st, project):
     assert fake_st.session_state["track_setting"] == "full"
 
 
-def test_surprise_needs_an_explicit_strategy(fake_st):
+def test_surprise_buttons_return_the_clicked_strategy(fake_st):
     config = {"runtime": {"surprise_available": True, "default_strategy": None}}
-    fake_st.clicks["Surprise me"] = True
-    assert ui.render_surprise_controls(config) is None          # no strategy -> button disabled
+    assert ui.render_surprise_controls(config) is None                    # nothing clicked
+    fake_st.clicks[ui.SURPRISE_BUTTONS["surprise_b"]] = True
+    assert ui.render_surprise_controls(config) == "surprise_b"
+    assert all(fake_st.widget(label, "button")[2]["help"] for label in ui.SURPRISE_BUTTONS.values())
+    assert fake_st.widget(ui.SURPRISE_BUTTONS["surprise_a"], "button")[0].startswith("popover:Surprise me.")
+    fake_st.log.clear()
+    assert ui.render_surprise_controls({"runtime": {"surprise_available": False}}) is None
+    assert not fake_st.calls("button") and fake_st.calls("caption")
 
 
 def test_controls_build_a_valid_request(fake_st):

@@ -14,12 +14,13 @@ backend is chosen as in evaluation (retrieval_backend: auto): Person D's retriev
 implemented, otherwise the audio-only baseline, under which the genre weight and
 Surprise Me are disabled and say why.
  
-The Apple Music tab (ui_apple.py) takes an album from Apple Music instead, embeds its
-previews and searches the same library through the query pipeline.
+The Search tab can also take its query album from Apple Music (ui_apple.py): the previews
+are embedded and the same library is searched through the query pipeline.
 
 Data-shaping helpers (album_label, filter_albums, result_cards, ...) are plain functions
 without Streamlit, so they are unit-tested directly.
 """
+import hashlib
 import html
 import json
 import mimetypes
@@ -68,11 +69,11 @@ PAGE_CSS = f"""
 <style>
 @import url("https://fonts.googleapis.com/css2?family=Sixtyfour&display=swap");
 [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
-[data-testid="collapsedControl"] {{ display: none; }}
-.block-container, [data-testid="stMainBlockContainer"] {{ max-width: 1040px; padding-top: 5rem; }}
-.as-hero {{ text-align: center; margin: 3vh 0 1.6rem 0; }}
+[data-testid="collapsedControl"], [data-testid="stHeader"] {{ display: none; }}
+.block-container, [data-testid="stMainBlockContainer"] {{ max-width: 1040px; padding-top: 1.25rem; }}
+.as-hero {{ text-align: center; margin: 0.4rem 0 1rem 0; }}
 .as-hero h1 {{ font-family: 'Sixtyfour', 'Jetbrains Mono', monospace !important; color: {GREEN};
-                font-size: clamp(1.3rem, 4vw, 2.7rem); font-weight: 400;
+                font-size: clamp(1.1rem, 2.8vw, 1.8rem); font-weight: 400;
                 letter-spacing: 0.02em; line-height: 1.5; overflow-wrap: anywhere;
                 margin: 0; padding: 0.15em 0; }}
 .as-hero h1 .as-accent {{ color: {GREEN}; }}
@@ -105,6 +106,17 @@ PAGE_CSS = f"""
 .as-score {{ color: {GREEN}; font-weight: 700; font-size: 1.2rem; }}
 .as-score-label {{ color: #555555; font-size: 0.7rem; }}
 .as-card-surprise {{ border: 2px dashed {GREEN}; }}
+/* Result, Surprise and query cards are Streamlit containers (key as-box-*), so the track
+   player sits inside the same border; the HTML card inside drops its own border. */
+[class*="st-key-as-box-"] {{ border: 2px solid #d5ded8; border-radius: 12px; padding: 0.85rem;
+                            margin-bottom: 0.65rem; gap: 0.5rem; background: #ffffff; }}
+[class*="st-key-as-box-surprise"] {{ border: 2px dashed {GREEN}; }}
+[class*="st-key-as-box-query"] {{ border: 2px solid {GREEN}; border-radius: 14px; padding: 1.3rem 1.5rem 1rem;
+                                 margin: 0.6rem 0 0.4rem 0; }}
+[class*="st-key-as-box-"] .as-card, [class*="st-key-as-box-"] .as-query {{ border: none; padding: 0; margin: 0;
+                                                                       background: transparent; }}
+.as-player-note {{ color: #555555; font-size: 0.75rem; }}
+.as-surprise-row {{ font-weight: 700; padding-top: 0.45rem; }}
 .as-explain {{ margin-top: 0.55rem; color: #111111; }}
 /* Experiment-results tabs only (tabs inside a tab): "|" between them, light green when selected. */
 [data-testid="stTabs"] [data-testid="stTabs"] [role="tablist"] {{ gap: 1.5rem; }}
@@ -130,7 +142,7 @@ PAGE_CSS = f"""
 .as-data-text strong {{ color: #555555; }}
 .as-data-tiles {{ padding: 1.1rem 1.5rem; }}
 .as-section {{ font-weight: 700; font-size: 1.12rem; margin: 2.6rem 0 0.7rem 0; }}
-.as-section-first {{ margin-top: 0.8rem; }}
+.as-section-first {{ margin-top: 0.2rem; }}
 .as-figure-note {{ margin: 0.3rem 0 0.4rem 0; }}
 .as-gap {{ height: 1.6rem; }}
 .as-gap-lg {{ height: 2.4rem; }}
@@ -313,7 +325,11 @@ def _tags(names):
 
 
 def query_card_html(request, response, meta, percentile):
-    """The 'Your album' card as one HTML block: one element, so nothing can spill out."""
+    """The 'Your album' card as one HTML block: one element, so nothing can spill out.
+
+    meta may override the eyebrow, the album line and the artist text (eyebrow, album_text,
+    artist_text), so an outside album uses the same card as an FMA album.
+    """
     seed = "-" if request.track_setting == "full" else str(request.seed)
     tags = _tags(meta["genre_names"]) or '<div class="as-meta">No genre labels</div>'
     tip = ("Mean cosine distance of the tracks to the album average. Varied albums give "
@@ -326,10 +342,11 @@ def query_card_html(request, response, meta, percentile):
         f'<div class="as-stat" title="{esc(tip)}"><div class="as-stat-value">{meta["diversity"]:.3f}</div>'
         '<div class="as-stat-label">diversity</div>'
         f'<div class="as-stat-label">more varied than {percentile:.0f}% of albums</div></div>')
-    return ('<div class="as-query"><div class="as-eyebrow">Selected album</div>'
+    album_text = meta.get("album_text") or f"Album {request.query_album_id}"
+    artist_text = meta.get("artist_text") or format_artists(meta.get("artist_ids", [])) or "unknown"
+    return (f'<div class="as-query"><div class="as-eyebrow">{esc(meta.get("eyebrow", "Selected album"))}</div>'
             f'<div class="as-query-title">{esc(meta["title"] or "Untitled album")}</div>'
-            f'<div class="as-meta as-query-meta">Album {esc(request.query_album_id)} - Artist '
-            f'{esc(format_artists(meta["artist_ids"]) or "unknown")}</div>'
+            f'<div class="as-meta as-query-meta">{esc(album_text)} - Artist {esc(artist_text)}</div>'
             f'{tags}<div class="as-stats">{stats}</div></div>')
 
 
@@ -556,6 +573,25 @@ def _st():
  
  
 OPTION_DEFAULTS = {"opt_aggregation": "mean", "opt_genre_weight": None, "opt_exclude_same_artist": False}
+SOURCE_LABELS = {"fma": "FMA library", "apple": "Apple Music"}
+KEEP_ACROSS_SOURCES = ("query_album", "genre_tags", "track_setting", "am_query", "am_country", "am_pick",
+                       "am_track_setting")
+SURPRISE_BUTTONS = {"surprise_a": "Same genre, new sound", "surprise_b": "Same sound, new genre"}
+HELP = {
+    "source": "FMA library: pick one of the dataset's albums. Apple Music: paste an album link or search "
+              "Apple Music. Its 30-second previews are embedded like the FMA clips and compared with every "
+              "FMA album; nothing is added to the library.",
+    "random": "Pick a random album with any of the genre tags shown.",
+    "tracks": "How many of the query album's tracks make up its album vector. Fewer tracks show how stable "
+              "the results are when only part of an album is heard. FMA albums are always compared in full.",
+    "seed": "Which tracks are picked when not all of them are used. The same seed picks the same tracks. "
+            "Not used for the full album.",
+    "aggregation": "How the tracks become one album vector. Mean averages them; medoid uses the single most "
+                   "typical track.",
+    "genre_weight": "How much shared genre labels count against sound. 0 ranks by sound only, 1 by genre "
+                    "labels only.",
+    "exclude_artist": "Leave out albums that share an artist with the query album.",
+}
 
 
 def _init_options(st, config, runtime):
@@ -569,20 +605,67 @@ def _init_options(st, config, runtime):
                                                 if runtime.get("genre_available") else 0.0)
 
 
-def options_summary(setting, state):
-    parts = [state["opt_aggregation"]]
-    if setting != "full":
-        parts.append(f"seed {state['opt_seed']}")
-    if state["opt_genre_weight"]:
-        parts.append(f"genre weight {state['opt_genre_weight']:.2f}")
-    if state["opt_exclude_same_artist"]:
-        parts.append("same artist hidden")
-    return " - ".join(parts)
+def surprise_help(strategy, high, low):
+    """Tooltip text for one Surprise button."""
+    if strategy == "surprise_a":
+        return (f"Stay in a familiar genre, but explore a different sound: genre similarity at or above the "
+                f"{high}th percentile and audio similarity at or below the {low}th, ranked by genre score "
+                "minus audio score. Albums without genre labels are left out.")
+    return (f"Find a familiar sound across genre boundaries: audio similarity at or above the {high}th "
+            f"percentile and genre similarity at or below the {low}th, ranked by audio score minus genre "
+            "score. Albums without genre labels are left out.")
+
+
+def query_signature(request):
+    """Short stable ID of the query settings, used in widget keys so players reset per query."""
+    raw = f"{request.query_album_id}|{request.track_setting}|{request.seed}|{request.aggregation}"
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:10]
+
+
+def ranked_tracks(track_ids, vectors, query_vector):
+    """[(track_id, cosine similarity to the query vector)], most similar first."""
+    vectors = np.asarray(vectors, dtype=np.float64)
+    query = np.asarray(query_vector, dtype=np.float64)
+    norms = np.linalg.norm(vectors, axis=1) * np.linalg.norm(query)
+    sims = vectors @ query / np.where(norms > 0, norms, 1.0)
+    order = sorted(range(len(track_ids)), key=lambda i: (-sims[i], _sort_id(track_ids[i])))
+    return [(track_ids[i], float(sims[i])) for i in order]
+
+
+def track_options(tracks, similarities, used=()):
+    """Player choices, most similar first. tracks: {track_id: {"label", "source"}}; similarities
+    from ranked_tracks, or None to keep the album order."""
+    if similarities is None:
+        return [{"track_id": tid, "label": t["label"] + (" · used" if tid in used else ""),
+                 "source": t.get("source")} for tid, t in tracks.items()]
+    options = []
+    for tid, sim in similarities:
+        if tid not in tracks:
+            continue
+        bits = [tracks[tid]["label"], f"similarity {sim:.2f}"]
+        if not options:
+            bits.append("closest")
+        if tid in used:
+            bits.append("used")
+        options.append({"track_id": tid, "label": " · ".join(bits), "source": tracks[tid].get("source")})
+    return options
+
+
+def fma_track_options(album_id, data, query_vector, used=()):
+    """Player choices for an FMA album from the dataset's audio files."""
+    artifacts = data["artifacts"]
+    tracks = {t["track_id"]: {"label": f"Track {i + 1}", "source": t.get("audio_path")}
+              for i, t in enumerate(data["album_metadata"].get(album_id, {}).get("tracks", []))}
+    known = [tid for tid in tracks if tid in artifacts["track_row"]]
+    if query_vector is None or not known:
+        return track_options(tracks, None, used)
+    vectors = artifacts["track_embeddings"][[artifacts["track_row"][tid] for tid in known]]
+    return track_options(tracks, ranked_tracks(known, vectors, query_vector), used)
 
 
 def render_query_controls(album_metadata, config):
-    """Render the search (name first, then genre tags with Random) and the track-count
-    control; return a RetrievalRequest, or None until an album is chosen."""
+    """Render the search (name first, then genre tags with Random) and the settings; return a
+    RetrievalRequest, or None until an album is chosen."""
     st = _st()
     runtime = config.get("runtime", {})
     genre_rows = runtime.get("genres", [])
@@ -625,11 +708,11 @@ def render_query_controls(album_metadata, config):
     shown = searchable if current is None or current in searchable else [current] + searchable
 
     first_load = {} if "query_album" in state else {"index": None}
-    st.selectbox("Search", shown, key="query_album", on_change=on_album_change, **first_load,
+    st.selectbox("Album", shown, key="query_album", on_change=on_album_change, **first_load,
                  format_func=lambda a: album_label(a, album_metadata[a]),
-                 placeholder="Search albums by name or genre", label_visibility="collapsed")
+                 placeholder="Search FMA albums by name or genre", label_visibility="collapsed")
 
-    tags_col, random_col = st.columns([5, 1])
+    tags_col, random_col = st.columns([5, 1], vertical_alignment="bottom")
     with tags_col:
         selected_genres = st.multiselect(
             "Genre tags", [genre_id for genre_id, _, _ in options], key="genre_tags",
@@ -638,7 +721,7 @@ def render_query_controls(album_metadata, config):
     pool = filter_albums(album_metadata, selected_genres, tree)
     with random_col:
         st.button("Random", on_click=pick_random, disabled=not pool, use_container_width=True,
-                  help="Pick a random album with any of the genre tags shown.")
+                  help=HELP["random"])
     if selected_genres:
         names = ", ".join(option_label[g].rsplit(" (", 1)[0] for g in selected_genres)
         source = "this album's genres" if state.get("genre_tags_from_album") else "your tags"
@@ -650,138 +733,82 @@ def render_query_controls(album_metadata, config):
     album_id = state.get("query_album")
     if album_id is None:
         return None
-    track_count = album_metadata[album_id]["track_count"]
-    allowed = available_settings(track_count)
-    if state.get("track_setting") not in allowed:
-        state["track_setting"] = "full"
-
-    st.markdown("**How many tracks should be used?**")
-    setting = st.radio("How many tracks should be used?", allowed, key="track_setting",
-                       index=allowed.index(state["track_setting"]), horizontal=True,
-                       format_func=SETTING_LABELS.get, label_visibility="collapsed")
-    with st.container():
-        render_search_options(album_id, setting, runtime)
-    note = f"{setting_caption(setting, track_count)} - {options_summary(setting, state)}"
-    if "five" not in allowed:
-        note += " - 5 tracks needs an album with at least 5"
-    st.caption(note)
-
-    genre_available = runtime.get("genre_available", False)
-    return RetrievalRequest(
-        query_album_id=album_id, aggregation=state["opt_aggregation"], track_setting=setting,
-        seed=int(state["opt_seed"]),
-        genre_weight=float(state["opt_genre_weight"] if genre_available else 0.0),
-        top_k=int(config.get("top_k", 5)), exclude_same_artist=bool(state["opt_exclude_same_artist"]))
+    settings = render_settings(config, album_metadata[album_id]["track_count"], "track_setting", album_id)
+    return RetrievalRequest(query_album_id=album_id, top_k=int(config.get("top_k", 5)), **settings)
 
 
-def render_search_options(album_id, setting, runtime):
-    """Render search settings and Surprise controls directly on the page.
+def options_summary(setting, state, allow_artist=True):
+    """One line under the controls with every current setting, so nothing is hidden."""
+    parts = [f"{state['opt_aggregation']} vector"]
+    if setting != "full":
+        parts.append(f"seed {state['opt_seed']}")
+    parts.append(f"genre weight {state['opt_genre_weight']:.2f}")
+    if allow_artist and state["opt_exclude_same_artist"]:
+        parts.append("same artist hidden")
+    return " - ".join(parts)
+
+
+def render_settings(config, track_count, setting_key, query_id, allow_artist=True):
+    """Track-count pills, with Settings and Surprise me beside them (as in commit 8ea15b0),
+    and a summary line of every current setting.
 
     Args:
-        album_id: Current query album ID.
-        setting: Selected track-count setting, used to disable an unused seed.
-        runtime: Backend availability, default weight and Surprise configuration.
+        config: UI config with runtime (backend availability, defaults, Surprise thresholds).
+        track_count: Usable tracks in the query album.
+        setting_key: Session key of the track-count control (one per query source).
+        query_id: Query album ID a clicked Surprise strategy is recorded for.
+        allow_artist: Offer "Hide albums by the same artist"; off for outside albums.
 
     Returns:
-        None. Updates shared settings and records a clicked Surprise strategy.
+        RetrievalRequest keyword arguments other than query_album_id and top_k.
     """
     st = _st()
     state = st.session_state
+    runtime = config.get("runtime", {})
+    _init_options(st, config, runtime)
     genre_available = runtime.get("genre_available", False)
-    st.markdown("**Search settings**")
-    left, right = st.columns(2)
-    with left:
-        seed = st.number_input("Sampling seed", min_value=0, value=int(state["opt_seed"]), step=1,
-                               key="dlg_seed", disabled=setting == "full",
-                               help="Which tracks get picked. Same seed, same tracks. "
-                                    "Not used for the full album.")
-        aggregation = st.radio("Album vector", ("mean", "medoid"), horizontal=True, key="dlg_aggregation",
-                               index=("mean", "medoid").index(state["opt_aggregation"]),
-                               format_func=str.capitalize,
-                               help="Mean averages the tracks; medoid uses the most typical single track.")
-    with right:
-        weight = st.slider("Genre weight", 0.0, 1.0, float(state["opt_genre_weight"]), 0.05,
-                           key="dlg_genre_weight", disabled=not genre_available,
-                           help="0 = sound only, 1 = genre labels only.")
-        exclude = st.checkbox("Hide albums by the same artist", value=bool(state["opt_exclude_same_artist"]),
-                              key="dlg_exclude_same_artist")
-    if not genre_available:
-        st.caption("Genre weighting not yet implemented.")
-    state.update(opt_seed=int(seed), opt_aggregation=aggregation,
-                 opt_genre_weight=float(weight), opt_exclude_same_artist=bool(exclude))
 
-    st.divider()
-    strategy = render_surprise_controls({"runtime": runtime})
+    allowed = available_settings(track_count)
+    if state.get(setting_key) not in allowed:
+        state[setting_key] = "full"
+    tracks_col, settings_col, surprise_col = st.columns([5, 1.3, 1.6], vertical_alignment="bottom")
+    with tracks_col:
+        setting = st.segmented_control("How many tracks should be used?", allowed, key=setting_key,
+                                       format_func=SETTING_LABELS.get, help=HELP["tracks"])
+    setting = setting or "full"     # clicking the selected option again clears it
+    with settings_col:
+        with st.popover("Settings", help="Seed, album vector, genre weight and artist filter."):
+            seed = st.number_input("Sampling seed", min_value=0, value=int(state["opt_seed"]), step=1,
+                                   key="dlg_seed", disabled=setting == "full", help=HELP["seed"])
+            aggregation = st.radio("Album vector", ("mean", "medoid"), horizontal=True, key="dlg_aggregation",
+                                   index=("mean", "medoid").index(state["opt_aggregation"]),
+                                   format_func=str.capitalize, help=HELP["aggregation"])
+            weight_help = HELP["genre_weight"] + ("" if genre_available else
+                                                  " Needs the shared retrieval backend, so it's off.")
+            weight = st.slider("Genre weight", 0.0, 1.0, float(state["opt_genre_weight"]), 0.05,
+                               key="dlg_genre_weight", disabled=not genre_available, help=weight_help)
+            exclude = bool(state["opt_exclude_same_artist"])
+            if allow_artist:
+                exclude = st.toggle("Hide albums by the same artist", value=exclude,
+                                    key="dlg_exclude_same_artist", help=HELP["exclude_artist"])
+    state.update(opt_seed=int(seed), opt_aggregation=aggregation, opt_genre_weight=float(weight),
+                 opt_exclude_same_artist=bool(exclude))
+    with surprise_col:
+        strategy = render_surprise_controls(config)
     if strategy:
-        state["surprise_run"] = {"album_id": album_id, "strategy": strategy}
+        state["surprise_run"] = {"album_id": query_id, "strategy": strategy}
 
-
-def render_query_details(request, response, album_metadata):
-    """Display the query album, actual tracks, seed, diversity, and missing-label warnings;
-    update the page and return None."""
-    st = _st()
-    meta = album_metadata[request.query_album_id]
-    percentile = diversity_percentile(meta["diversity"], [m["diversity"] for m in album_metadata.values()])
-    st.markdown(query_card_html(request, response, meta, percentile), unsafe_allow_html=True)
-    with st.expander(f"Track IDs used ({response.actual_track_count})"):
-        st.write(", ".join(response.selected_track_ids))
-    if not meta["has_genres"]:
-        st.warning("This album has no genre labels, so its genre score is unavailable.")
-    for warning in response.warnings:
-        st.warning(warning)
-
-
-def render_album_row(markup, album_id, album_metadata, key_prefix="result"):
-    """Display compact album details beside a track selector and native audio player.
-
-    Args:
-        markup: Existing escaped album-card HTML.
-        album_id: Local album ID used to look up its playable tracks.
-        album_metadata: Album records containing track IDs, labels and audio paths.
-        key_prefix: Widget namespace separating Top-K and Surprise track selections.
-
-    Returns:
-        None. Displays an unavailable message when the selected audio is missing.
-    """
-    st = _st()
-    details, preview = st.columns([3, 2], gap="medium")
-    with details:
-        st.markdown(markup, unsafe_allow_html=True)
-    with preview:
-        tracks = {track["track_id"]: track for track in album_metadata.get(album_id, {}).get("tracks", [])}
-        if not tracks:
-            st.caption("No tracks available for preview.")
-            return
-        key = f"{key_prefix}_track_{album_id}"
-        if key in st.session_state and st.session_state[key] not in tracks:
-            del st.session_state[key]
-        selected = st.selectbox("Preview track", list(tracks), key=key,
-                                format_func=lambda tid: tracks[tid]["label"])
-        audio_path = tracks[selected].get("audio_path")
-        if audio_path and Path(audio_path).is_file():
-            st.audio(str(audio_path), format=mimetypes.guess_type(str(audio_path))[0] or "audio/wav")
-        else:
-            st.caption("Audio is unavailable for this track.")
-
-
-def render_results(response, album_metadata):
-    """Display Top-K, audio/genre/fusion scores, and shared genres; join metadata only by
-    album_id and return None."""
-    st = _st()
-    cards = result_cards(response, album_metadata)
-    if not cards:
-        st.info("No candidate albums matched these settings.")
-        return
-    genre_mode = any(card["genre_score"] is not None for card in cards)
-    for card in cards:
-        render_album_row(result_card_html(card, genre_mode), card["album_id"], album_metadata)
+    note = f"{setting_caption(setting, track_count)} - {options_summary(setting, state, allow_artist)}"
+    if "five" not in allowed:
+        note += " - 5 tracks needs an album with at least 5"
+    st.caption(note)
+    return dict(aggregation=aggregation, track_setting=setting, seed=int(seed),
+                genre_weight=float(weight if genre_available else 0.0),
+                exclude_same_artist=bool(exclude and allow_artist))
 
 
 def render_surprise_controls(config):
-    """Explain both strategies and return the explicitly selected strategy after a click.
-
-    Args:
-        config: Runtime settings with backend availability and Surprise thresholds.
+    """A 'Surprise me' pop-out with one button per strategy; each button's help explains it.
 
     Returns:
         surprise_a or surprise_b after a click, otherwise None.
@@ -790,40 +817,82 @@ def render_surprise_controls(config):
     runtime = config.get("runtime", {})
     thresholds = runtime.get("surprise_config", {})
     high, low = thresholds.get("high_percentile", 80), thresholds.get("low_percentile", 30)
-    st.markdown("**Surprise me**")
-    left, right = st.columns(2)
-    with left:
-        st.markdown(f"**{STRATEGY_LABELS['surprise_a']}**")
-        st.caption(f"Stay in a familiar genre, but explore a different sound. Genre similarity must be at or above "
-                   f"the {high}th percentile and audio similarity at or below the {low}th percentile. "
-                   "Eligible albums are ranked by genre score minus audio score.")
-    with right:
-        st.markdown(f"**{STRATEGY_LABELS['surprise_b']}**")
-        st.caption(f"Find a familiar sound across genre boundaries. Audio similarity must be at or above "
-                   f"the {high}th percentile and genre similarity at or below the {low}th percentile. "
-                   "Eligible albums are ranked by audio score minus genre score.")
-    st.caption("Percentiles are relative to this query's eligible albums. Missing genre labels are excluded, "
-               "and the score difference must be positive. No qualifying album means no Surprise pick.")
-    if not runtime.get("surprise_available", False):
-        st.caption("Surprise requires the audio-and-genre retrieval backend.")
-        return None
-    default = runtime.get("default_strategy")
-    options = list(STRATEGY_LABELS)
-    choice, action = st.columns([3, 1])
-    with choice:
-        strategy = st.radio("Strategy", options, horizontal=True, key="dlg_surprise_strategy",
-                            format_func=STRATEGY_LABELS.get,
-                            index=options.index(default) if default in options else None)
-    with action:
-        clicked = st.button("Surprise me", disabled=strategy is None, use_container_width=True)
-    if strategy is None:
-        st.caption("Pick a strategy first; neither is the default until the team chooses one.")
-    return strategy if clicked and strategy else None
+    available = runtime.get("surprise_available", False)
+    clicked = None
+    with st.popover("Surprise me", help="One album that matches your query on genre or on sound, "
+                                         "but not both. The pick is shown above the results."):
+        if not available:
+            st.caption("Needs the shared retrieval backend (genre scores).")
+            return None
+        for strategy in ("surprise_a", "surprise_b"):
+            if st.button(SURPRISE_BUTTONS[strategy], key=f"surprise_button_{strategy}",
+                         help=surprise_help(strategy, high, low), use_container_width=True):
+                clicked = strategy
+    return clicked
 
 
-def render_surprise_result(response, album_metadata):
-    """Display the Surprise recommendation and cross-modal explanation, or explain an empty
-    result; return None."""
+def _audio_format(source):
+    suffix = Path(str(source).split("?", 1)[0]).suffix.lower()
+    return {".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav"}.get(
+        suffix, mimetypes.guess_type(str(source))[0] or "audio/mpeg")
+
+
+def render_player(options, key):
+    """Track picker (closest first) beside an audio player, inside the album's card."""
+    st = _st()
+    if not options:
+        st.markdown('<div class="as-player-note">No audio for this album.</div>', unsafe_allow_html=True)
+        return
+    by_id = {option["track_id"]: option for option in options}
+    pick_col, audio_col = st.columns([2, 3], vertical_alignment="center")
+    with pick_col:
+        chosen = st.selectbox("Listen", list(by_id), key=key, format_func=lambda t: by_id[t]["label"],
+                              label_visibility="collapsed")
+    with audio_col:
+        source = by_id.get(chosen, {}).get("source")
+        if source and (str(source).startswith("http") or Path(source).is_file()):
+            st.audio(str(source), format=_audio_format(source))
+        else:
+            st.markdown('<div class="as-player-note">Audio file not found for this track '
+                        '(FMA audio lives in data/raw/fma_medium).</div>', unsafe_allow_html=True)
+
+
+def render_album_box(markup, options, kind, key):
+    """An album card and its player in one bordered container (styled by its key)."""
+    st = _st()
+    with st.container(key=f"as-box-{kind}-{key}"):
+        st.markdown(markup, unsafe_allow_html=True)
+        render_player(options, f"listen-{kind}-{key}")
+
+
+def render_query_details(request, response, album_metadata, meta=None, options=None):
+    """Display the query album card with its player, the tracks used and any warnings."""
+    st = _st()
+    meta = meta or album_metadata[request.query_album_id]
+    percentile = diversity_percentile(meta["diversity"], [m["diversity"] for m in album_metadata.values()])
+    render_album_box(query_card_html(request, response, meta, percentile), options or [], "query",
+                     query_signature(request))
+    if not meta.get("has_genres", True):
+        st.warning(meta.get("no_genre_note", "This album has no genre labels, so its genre score is unavailable."))
+    for warning in response.warnings:
+        st.warning(warning)
+
+
+def render_results(response, album_metadata, options_for=None, key=""):
+    """Display Top-K cards, each with its player; join metadata only by album_id."""
+    st = _st()
+    cards = result_cards(response, album_metadata)
+    if not cards:
+        st.info("No candidate albums matched these settings.")
+        return
+    genre_mode = any(card["genre_score"] is not None for card in cards)
+    for card in cards:
+        options = options_for(card["album_id"]) if options_for else []
+        render_album_box(result_card_html(card, genre_mode), options, "result", f"{key}-{card['album_id']}")
+
+
+def render_surprise_result(response, album_metadata, options_for=None, key=""):
+    """Display the Surprise pick with its one-line reason and player, or explain an empty result."""
     st = _st()
     if not response.results:
         st.info("No album met this strategy's thresholds for this query. Try the other "
@@ -841,7 +910,66 @@ def render_surprise_result(response, album_metadata):
         f'{_tags(meta.get("genre_names", []))}'
         f'<div class="as-meta as-explain">{esc(surprise_explanation(pick))}</div>'
         f'</div>{score}</div>')
-    render_album_row(markup, pick.album_id, album_metadata, key_prefix="surprise")
+    options = options_for(pick.album_id) if options_for else []
+    render_album_box(markup, options, "surprise", f"{key}-{pick.album_id}")
+
+
+def fma_query(data, config):
+    """The FMA-library query: controls, then everything render_search needs."""
+    request = render_query_controls(data["album_metadata"], config)
+    if request is None:
+        return None
+    backend, artifacts = data["backend"], data["artifacts"]
+    return {
+        "request": request,
+        "run": lambda req: backend.retrieve(req, artifacts, data["retrieval_config"]),
+        "vector": lambda req: backend.query_vector(req, artifacts)[0],
+        "meta": data["album_metadata"][request.query_album_id],
+        "query_options": lambda vector, used: fma_track_options(request.query_album_id, data, vector, used),
+    }
+
+
+def render_search(data, query):
+    """Shared by both sources: query card, then the Surprise pick (if asked for), then the
+    Top-K, all with players."""
+    st = _st()
+    request = query["request"]
+    try:
+        response = query["run"](request)
+    except (ValueError, NotImplementedError) as exc:
+        st.error(f"Retrieval failed: {exc}")
+        return
+    try:
+        vector = query["vector"](request)
+    except (ValueError, NotImplementedError, KeyError):
+        vector = None
+    signature = query_signature(request)
+    options_for = lambda album_id: fma_track_options(album_id, data, vector)
+    render_query_details(request, response, data["album_metadata"], meta=query["meta"],
+                         options=query["query_options"](vector, set(response.selected_track_ids)))
+
+    surprise = st.session_state.get("surprise_run")
+    if surprise and surprise["album_id"] != request.query_album_id:
+        st.session_state["surprise_run"] = surprise = None
+    if surprise:
+        head, clear = st.columns([5, 1], vertical_alignment="center")
+        head.markdown(f"#### Surprise pick ({SURPRISE_BUTTONS[surprise['strategy']]})")
+        if clear.button("Clear", key="surprise_clear", use_container_width=True, help="Hide the Surprise pick."):
+            st.session_state["surprise_run"] = None
+            st.rerun()
+        surprise_request = RetrievalRequest(
+            query_album_id=request.query_album_id, aggregation=request.aggregation,
+            track_setting=request.track_setting, seed=request.seed, genre_weight=request.genre_weight,
+            top_k=1, exclude_same_artist=request.exclude_same_artist, mode=surprise["strategy"])
+        try:
+            render_surprise_result(query["run"](surprise_request), data["album_metadata"], options_for,
+                                   f"{signature}-{surprise['strategy']}")
+        except (ValueError, NotImplementedError) as exc:
+            st.error(f"Surprise failed: {exc}")
+
+    st.markdown(f"#### Top {request.top_k} similar albums")
+    render_results(response, data["album_metadata"], options_for, signature)
+
 
 
 def section_title(text, first=False):
@@ -1036,47 +1164,29 @@ def build_app(config, project_root):
         "surprise_config": surprise_cfg,
     })
  
-    search_tab, apple_tab, results_tab, data_tab = st.tabs(["Search", "Apple Music", "Experiment Results", "Data"])
+    search_tab, results_tab, data_tab = st.tabs(["Search", "Experiment Results", "Data"])
     with search_tab:
         st.markdown('<div class="as-hero"><h1>Album Similarity</h1>'
                     f'<p>{len(data["album_metadata"])} albums - {html.escape(backend.name)}</p></div>', unsafe_allow_html=True)
-        request = render_query_controls(data["album_metadata"], runtime_config)
-        if request is not None:
-            try:
-                response = backend.retrieve(request, data["artifacts"], data["retrieval_config"])
-            except (ValueError, NotImplementedError) as exc:
-                st.error(f"Retrieval failed: {exc}")
-                response = None
-            if response is not None:
-                render_query_details(request, response, data["album_metadata"])
-                st.markdown(f"#### Top {request.top_k} similar albums")
-                render_results(response, data["album_metadata"])
-            surprise = st.session_state.get("surprise_run")
-            if surprise and surprise["album_id"] != request.query_album_id:
-                st.session_state["surprise_run"] = surprise = None
-            if surprise:
-                head, clear = st.columns([5, 1])
-                head.markdown(f"#### Surprise pick ({STRATEGY_LABELS[surprise['strategy']]})")
-                if clear.button("Clear", use_container_width=True):
-                    st.session_state["surprise_run"] = None
-                    st.rerun()
-                surprise_request = RetrievalRequest(
-                    query_album_id=request.query_album_id, aggregation=request.aggregation,
-                    track_setting=request.track_setting, seed=request.seed,
-                    genre_weight=request.genre_weight, top_k=1,
-                    exclude_same_artist=request.exclude_same_artist, mode=surprise["strategy"])
-                try:
-                    render_surprise_result(backend.retrieve(surprise_request, data["artifacts"],
-                                                            data["retrieval_config"]), data["album_metadata"])
-                except (ValueError, NotImplementedError) as exc:
-                    st.error(f"Surprise failed: {exc}")
+        # Streamlit drops a widget's state in runs where it isn't drawn; re-assigning keeps the
+        # other source's choices alive while the user switches between FMA and Apple Music.
+        for key in KEEP_ACROSS_SOURCES:
+            if key in st.session_state:
+                st.session_state[key] = st.session_state[key]
+        st.session_state.setdefault("query_source", "fma")
+        source = st.segmented_control("Query album from", list(SOURCE_LABELS), key="query_source",
+                                      format_func=SOURCE_LABELS.get, help=HELP["source"]) or "fma"
+        if source == "apple":
+            from album_similarity.ui_apple import render_apple_query
+            query = render_apple_query(data, runtime_config, project_root)
+        else:
+            query = fma_query(data, runtime_config)
+        if query is not None:
+            render_search(data, query)
     with data_tab:
         render_data_overview(data)
     with results_tab:
         render_experiment_summary(data["experiment_results"])
-    with apple_tab:
-        from album_similarity.ui_apple import render_apple_tab
-        render_apple_tab(data, config, project_root)
     return None
  
  
@@ -1085,22 +1195,33 @@ def launch(config, project_root, config_path=None):
     --render branch to prevent repeated launches and return None.
  
     Runs from the project root so Streamlit picks up .streamlit/config.toml (theme, font).
+    Downloaded Apple Music previews are deleted when Streamlit stops (and at start, in case
+    an earlier run crashed); their embeddings stay cached.
     """
     import importlib.util
     if importlib.util.find_spec("streamlit") is None:
         raise SystemExit('Streamlit is not installed. Run: python -m pip install -e ".[ui]"')
     from importlib.metadata import version
-    if tuple(int(part) for part in version("streamlit").split(".")[:2]) < (1, 28):
-        raise SystemExit('Streamlit >= 1.28 is required. Run: python -m pip install "streamlit>=1.28"')
+    if tuple(int(part) for part in version("streamlit").split(".")[:2]) < (1, 40):
+        raise SystemExit('Streamlit >= 1.40 is required. Run: python -m pip install "streamlit>=1.40"')
+    from album_similarity.apple_music import DEFAULT_PREVIEW_DIR, clear_previews
     root = Path(project_root)
-    with TemporaryDirectory(prefix="album-ui-") as temporary:
-        if config_path is None:
-            config_path = Path(temporary) / "ui.yaml"
-            runtime_config = dict(config, project_root=str(root.resolve()))
-            config_path.write_text(json.dumps(runtime_config), encoding="utf-8")
-        command = [sys.executable, "-m", "streamlit", "run", str(Path(__file__).resolve()),
-                   "--", "--config", str(Path(config_path).resolve()), "--render"]
-        subprocess.run(command, cwd=root, check=False)
+    preview_dir = config.get("apple_music", {}).get("preview_dir", DEFAULT_PREVIEW_DIR)
+    clear_previews(root, preview_dir)            # leftovers from a run that crashed
+    try:
+        with TemporaryDirectory(prefix="album-ui-") as temporary:
+            if config_path is None:
+                config_path = Path(temporary) / "ui.yaml"
+                runtime_config = dict(config, project_root=str(root.resolve()))
+                config_path.write_text(json.dumps(runtime_config), encoding="utf-8")
+            command = [sys.executable, "-m", "streamlit", "run", str(Path(__file__).resolve()),
+                       "--", "--config", str(Path(config_path).resolve()), "--render"]
+            subprocess.run(command, cwd=root, check=False)
+    except KeyboardInterrupt:                     # Ctrl+C stops Streamlit; then clean up
+        pass
+    finally:
+        if clear_previews(root, preview_dir):
+            print(f"Deleted downloaded Apple Music previews in {preview_dir}")
     return None
  
  

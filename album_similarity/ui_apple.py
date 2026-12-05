@@ -1,11 +1,11 @@
-"""The Apple Music tab: pick an album on Apple Music, embed its 30 s previews with MERT and
-find the most similar FMA albums.
+"""Apple Music as a query source in the Search tab: pick an album on Apple Music, embed its
+30 s previews with MERT and find the most similar FMA albums.
 
 Everything after the lookup goes through the query pipeline's own functions
 (load_album_input, prepare_track_embeddings, build_external_query) and retrieval.retrieve,
 exactly like `python -m album_similarity.query_pipeline` with the apple_music adapter, so
-the tab adds no scoring of its own. Embeddings are cached by preview content, so a second
-look at the same album skips MERT.
+this module adds no scoring of its own; ui.render_search shows the results. Embeddings are
+cached by preview content, so a second look at the same album skips MERT.
 
 Plain helpers (no Streamlit) come first so they are unit-tested directly.
 """
@@ -67,45 +67,78 @@ def embed_album(payload, project_root, profile, settings, encoder):
     return album, ids, vectors, statuses, warnings
 
 
+def build_query(embedded, request, artifacts, profile, settings, genre_rows):
+    """The QueryRepresentation for one set of track settings (pipeline's build_external_query)."""
+    from album_similarity.query_pipeline import build_external_query
+    query_settings = dict(settings, local_genre_names=local_genre_names(genre_rows))
+    return build_external_query(embedded["album"], embedded["ids"], embedded["vectors"], request,
+                                dict(artifacts, embedding_profile=profile), profile, query_settings,
+                                embedded["warnings"])
+
+
 def search_fma(embedded, request, artifacts, profile, settings, genre_rows, retrieval_config):
     """Build the query vector for the chosen settings and rank the FMA albums.
 
     Returns:
         (QueryRepresentation, RetrievalResponse).
     """
-    from album_similarity.query_pipeline import build_external_query
     from album_similarity.retrieval import retrieve
-    artifacts = dict(artifacts, embedding_profile=profile)
-    query_settings = dict(settings, local_genre_names=local_genre_names(genre_rows))
-    query = build_external_query(embedded["album"], embedded["ids"], embedded["vectors"], request,
-                                 artifacts, profile, query_settings, embedded["warnings"])
-    return query, retrieve(request, artifacts, retrieval_config, query_representation=query)
+    query = build_query(embedded, request, artifacts, profile, settings, genre_rows)
+    return query, retrieve(request, dict(artifacts, embedding_profile=profile), retrieval_config,
+                           query_representation=query)
 
 
-def apple_query_card_html(info, query, response, percentile, genre_names):
-    """The 'Your album' card for an Apple Music album, in the Search tab's style."""
-    from album_similarity.ui import _tags, esc
+def mapped_genres(fma_names, genre_rows):
+    """(genre IDs, FMA names) of the translated names that genres.csv has."""
+    by_name = local_genre_names(genre_rows)
+    ids, names = [], []
+    for name in fma_names:
+        for genre_id in by_name.get(name.casefold(), []):
+            if genre_id not in ids:
+                ids.append(genre_id)
+                names.append(name)
+    return ids, names
+
+
+def apple_card_meta(info, embedded, genre_names):
+    """Query-card fields for an Apple Music album, in the FMA card's format."""
+    from album_similarity.representation import compute_diversity
     album = info["album"]
-    seed = "-" if query.track_setting == "full" else str(query.seed)
-    fma = (_tags(genre_names) if genre_names
-           else '<div class="as-meta">No matching FMA genre, so ranking uses sound only</div>')
-    stats = (
-        f'<div class="as-stat"><div class="as-stat-value">{response.actual_track_count} of '
-        f'{query.metadata["declared_track_count"]}</div><div class="as-stat-label">tracks used</div>'
-        f'<div class="as-stat-label">{query.metadata["usable_track_count"]} with a preview</div></div>'
-        f'<div class="as-stat"><div class="as-stat-value">{esc(seed)}</div>'
-        '<div class="as-stat-label">seed</div></div>'
-        f'<div class="as-stat"><div class="as-stat-value">{response.diversity:.3f}</div>'
-        '<div class="as-stat-label">diversity</div>'
-        f'<div class="as-stat-label">more varied than {percentile:.0f}% of FMA albums</div></div>')
-    return ('<div class="as-query"><div class="as-eyebrow">Apple Music album</div>'
-            f'<div class="as-query-title">{esc(album["title"] or "Untitled album")}</div>'
-            f'<div class="as-meta as-query-meta">{esc(album["artist"] or "Unknown artist")} - '
-            f'Apple genre {esc(album["genre"] or "none")}</div>'
-            f'{fma}<div class="as-stats">{stats}</div></div>')
+    return {
+        "eyebrow": "Selected album - Apple Music",
+        "title": album["title"],
+        "album_text": f"Apple Music {album['album_id']}",
+        "artist_text": album["artist"] or "unknown",
+        "genre_names": list(genre_names),
+        "track_count": len(embedded["ids"]),
+        "diversity": float(compute_diversity(embedded["vectors"])),
+        "has_genres": bool(genre_names),
+        "no_genre_note": (f"Apple's genre '{album['genre'] or 'none'}' has no FMA match, so the genre "
+                          "score is unavailable and ranking uses sound only. Add it to "
+                          "configs/apple_genres.yaml to change that."),
+    }
+
+
+def apple_track_options(info, embedded, query_vector, used=()):
+    """Player choices for the Apple album: its previews, closest to the query vector first."""
+    from album_similarity.ui import ranked_tracks, track_options
+    previews = {t["track_id"]: {"label": f"{t['number']}. {t['title']}", "source": t["preview_url"]}
+                for t in info["tracks"] if t["preview_url"]}
+    used = {str(u).rsplit(":track:", 1)[-1] for u in used}
+    if query_vector is None or not embedded["ids"]:
+        return track_options(previews, None, used)
+    return track_options(previews, ranked_tracks(embedded["ids"], embedded["vectors"], query_vector), used)
 
 
 # --- Streamlit ----------------------------------------------------------------------
+
+APPLE_HELP = {
+    "find": "Look up the pasted link, or search Apple Music for the text. The small box is the "
+            "two-letter Apple Music storefront (us, nl, de, ...); a pasted link uses its own.",
+    "embed": "Downloads the album's 30-second previews and runs MERT on them; the first run also loads "
+             "the model. Embeddings are cached, so this album never needs MERT again.",
+}
+
 
 def _reset_album(state):
     for key in ("am_info", "am_track_setting"):
@@ -137,12 +170,15 @@ def _find(st, state, lookup, search):
         st.error(f"Apple Music search failed: {exc}")
 
 
-def render_apple_tab(data, config, project_root, encoder=None, lookup=None, search=None,
-                     fetch=None, convert=None):
-    """Render the tab. encoder, lookup, search, fetch and convert replace the real MERT
-    model and network calls in tests."""
-    from album_similarity.ui import (SETTING_LABELS, _st, available_settings, diversity_percentile,
-                                     esc, render_album_row, result_card_html, result_cards)
+def render_apple_query(data, config, project_root, encoder=None, lookup=None, search=None,
+                       fetch=None, convert=None):
+    """Apple Music input for the Search tab: find the album, embed its previews, then render
+    the shared settings. Returns the query dict ui.render_search takes, or None.
+
+    encoder, lookup, search, fetch and convert replace MERT and the network in tests.
+    """
+    from album_similarity.retrieval import retrieve
+    from album_similarity.ui import _st, esc, render_settings
     st = _st()
     state = st.session_state
     lookup = lookup or apple_music.lookup_album
@@ -151,11 +187,6 @@ def render_apple_tab(data, config, project_root, encoder=None, lookup=None, sear
     convert = convert or apple_music.to_wav
     root = Path(project_root)
     apple_config = config.get("apple_music", {})
-
-    st.markdown('<div class="as-muted">Paste an Apple Music album link, or search by artist and '
-                'album. Its 30-second previews go through the same MERT pipeline as the FMA clips, '
-                'and the album is compared with every FMA album. Nothing is added to the library.</div>',
-                unsafe_allow_html=True)
 
     if not data["backend"].supports_genre_and_surprise:
         st.info("Outside albums need the shared retrieval backend (album_similarity/retrieval.py); "
@@ -173,15 +204,15 @@ def render_apple_tab(data, config, project_root, encoder=None, lookup=None, sear
         return None
 
     state.setdefault("am_country", apple_config.get("country", apple_music.DEFAULT_COUNTRY))
-    query_col, country_col, find_col = st.columns([6, 1, 1])
+    query_col, country_col, find_col = st.columns([6, 1, 1], vertical_alignment="bottom")
     with query_col:
         st.text_input("Apple Music album", key="am_query", label_visibility="collapsed",
-                      placeholder="music.apple.com/... link, or artist and album name")
+                      placeholder="Paste an Apple Music album link, or type artist and album")
     with country_col:
         st.text_input("Store", key="am_country", max_chars=2, label_visibility="collapsed",
-                      help="Two-letter Apple Music storefront, e.g. us, nl, de.")
+                      placeholder="us")
     with find_col:
-        clicked = st.button("Find", key="am_find", use_container_width=True)
+        clicked = st.button("Find", key="am_find", use_container_width=True, help=APPLE_HELP["find"])
     if clicked:
         _find(st, state, lookup, search)
 
@@ -189,9 +220,8 @@ def render_apple_tab(data, config, project_root, encoder=None, lookup=None, sear
     if results:
         by_id = {r["album_id"]: r for r in results}
         picked = st.selectbox("Search results", list(by_id), key="am_pick", index=None,
-                              format_func=lambda a: album_option_label(by_id[a]),
-                              placeholder=f"{len(results)} albums found - pick one",
-                              label_visibility="collapsed")
+                              format_func=lambda a: album_option_label(by_id[a]), label_visibility="collapsed",
+                              placeholder=f"{len(results)} albums found on Apple Music - pick one")
         if picked and state.get("am_lookup") != (picked, state.get("am_results_country")):
             state["am_lookup"] = (picked, state.get("am_results_country", apple_music.DEFAULT_COUNTRY))
             _reset_album(state)
@@ -209,29 +239,24 @@ def render_apple_tab(data, config, project_root, encoder=None, lookup=None, sear
             return None
     album, tracks = info["album"], info["tracks"]
     with_preview = [t for t in tracks if t["preview_url"]]
-
     genre_map = apple_music.load_genre_map(root / apple_config.get("genre_map", apple_music.DEFAULT_GENRE_MAP))
     fma_names = apple_music.translate_genre(album["genre"], genre_map)
+    genre_ids, genre_names = mapped_genres(fma_names, data["genres"])
 
-    art_col, info_col = st.columns([1, 3], gap="medium")
+    art_col, info_col = st.columns([1, 6], vertical_alignment="center")
     with art_col:
         if album["artwork_url"]:
-            st.image(album["artwork_url"], width=180)
+            st.image(album["artwork_url"], width=96)
     with info_col:
         year = f" ({album['release_date'][:4]})" if album["release_date"] else ""
+        genre_line = (f"Apple genre {album['genre'] or 'none'} -> FMA {', '.join(genre_names)}" if genre_names
+                      else f"Apple genre {album['genre'] or 'none'} -> no FMA match")
+        link = (f' - <a href="{esc(album["url"])}" target="_blank">open in Apple Music</a>'
+                if album["url"] else "")
         st.markdown(f'<div class="as-title">{esc(album["title"])}{esc(year)}</div>'
                     f'<div class="as-meta">{esc(album["artist"])} - {len(tracks)} songs, '
-                    f'{len(with_preview)} with a preview - Apple genre {esc(album["genre"] or "none")}</div>',
+                    f'{len(with_preview)} with a preview - {esc(genre_line)}{link}</div>',
                     unsafe_allow_html=True)
-        if with_preview:
-            preview_ids = {t["track_id"]: t for t in with_preview}
-            chosen = st.selectbox("Listen", list(preview_ids), key=f"am_listen_{album_id}",
-                                  format_func=lambda t: f"{preview_ids[t]['number']}. {preview_ids[t]['title']}")
-            if chosen:
-                st.audio(preview_ids[chosen]["preview_url"], format="audio/mp4")
-        if album["url"]:
-            st.markdown(f'<div class="as-meta"><a href="{esc(album["url"])}" target="_blank">'
-                        'Open in Apple Music</a></div>', unsafe_allow_html=True)
     if not with_preview:
         st.warning("Apple has no previews for this album in this storefront, so it can't be embedded. "
                    "Try another storefront.")
@@ -241,9 +266,8 @@ def render_apple_tab(data, config, project_root, encoder=None, lookup=None, sear
     embedded_all = state.setdefault("am_embedded", {})
     embedded = embedded_all.get(cache_key)
     if embedded is None:
-        if not st.button(f"Embed {len(with_preview)} previews and find similar FMA albums",
-                         key="am_embed", type="primary"):
-            st.caption("Downloads the previews, then runs MERT; the first run also loads the model.")
+        if not st.button(f"Embed {len(with_preview)} previews", key="am_embed", type="primary",
+                         help=APPLE_HELP["embed"]):
             return None
         if encoder is None:
             encoder = _load_encoder(st, profile)
@@ -263,62 +287,33 @@ def render_apple_tab(data, config, project_root, encoder=None, lookup=None, sear
             for warning in download_warnings:
                 st.caption(warning)
             return None
+        if bar is not None:
+            bar.empty()
         embedded = embedded_all[cache_key] = {
             "album": album_q, "ids": ids, "vectors": vectors, "statuses": statuses,
             "warnings": download_warnings + warnings}
 
-    st.markdown("**How many tracks should be used?**")
-    allowed = available_settings(len(embedded["ids"]))
-    if state.get("am_track_setting") not in allowed:
-        state["am_track_setting"] = "full"
-    setting = st.radio("Apple tracks used", allowed, key="am_track_setting", horizontal=True,
-                       format_func=SETTING_LABELS.get, label_visibility="collapsed")
-    left, right = st.columns(2)
-    with left:
-        seed = st.number_input("Sampling seed", min_value=0, value=int(config.get("seed", 42)), step=1,
-                               key="am_seed", disabled=setting == "full")
-        aggregation = st.radio("Album vector", ("mean", "medoid"), horizontal=True, key="am_aggregation",
-                               format_func=str.capitalize)
-    with right:
-        weight = st.slider("Genre weight", 0.0, 1.0,
-                           float(data["retrieval_config"].get("genre_weight", 0.5)), 0.05, key="am_genre_weight",
-                           help="0 = sound only, 1 = genre labels only.")
+    query_id = f"{apple_music.SOURCE}:{album_id}"
+    request = RetrievalRequest(query_album_id=query_id, top_k=int(config.get("top_k", 5)),
+                               **render_settings(config, len(embedded["ids"]), "am_track_setting", query_id,
+                                                 allow_artist=False))
+    artifacts = dict(data["artifacts"], embedding_profile=profile)
+    built = {}
 
-    request = RetrievalRequest(
-        query_album_id=f"{apple_music.SOURCE}:{album_id}", aggregation=aggregation, track_setting=setting,
-        seed=int(seed), genre_weight=float(weight), top_k=int(config.get("top_k", 5)))
-    try:
-        query, response = search_fma(embedded, request, data["artifacts"], profile, settings,
-                                     data["genres"], data["retrieval_config"])
-    except (ValueError, NotImplementedError) as exc:
-        st.error(f"Retrieval failed: {exc}")
-        return None
+    def query_for(req):
+        key = (req.aggregation, req.track_setting, req.seed)
+        if key not in built:
+            built[key] = build_query(embedded, req, data["artifacts"], profile, settings, data["genres"])
+        return built[key]
 
-    names = {row["genre_id"]: row["name"] for row in data["genres"]}
-    percentile = diversity_percentile(response.diversity,
-                                      [m["diversity"] for m in data["album_metadata"].values()])
-    st.markdown(apple_query_card_html(info, query, response, percentile,
-                                      [names.get(g, g) for g in query.genre_ids]),
-                unsafe_allow_html=True)
-    for warning in response.warnings:
-        st.warning(warning)
-    with st.expander("Genre mapping"):
-        st.write(f"Apple genre '{album['genre'] or 'none'}' -> FMA names {fma_names or '[]'} "
-                 f"-> genre IDs {query.genre_ids or '[]'}. Edit configs/apple_genres.yaml to change it.")
-        missing = apple_music.unknown_mapped_names(genre_map, data["genres"])
-        if missing:
-            st.caption("Names in configs/apple_genres.yaml that genres.csv doesn't have: " + ", ".join(missing))
+    return {
+        "request": request,
+        "run": lambda req: retrieve(req, artifacts, data["retrieval_config"], query_representation=query_for(req)),
+        "vector": lambda req: query_for(req).embedding,
+        "meta": apple_card_meta(info, embedded, genre_names),
+        "query_options": lambda vector, used: apple_track_options(info, embedded, vector, used),
+    }
 
-    st.markdown(f"#### Top {request.top_k} similar FMA albums")
-    cards = result_cards(response, data["album_metadata"])
-    if not cards:
-        st.info("No FMA album matched these settings.")
-        return None
-    genre_mode = any(card["genre_score"] is not None for card in cards)
-    for card in cards:
-        render_album_row(result_card_html(card, genre_mode), card["album_id"], data["album_metadata"],
-                         key_prefix="apple_result")
-    return None
 
 
 def _load_encoder(st, profile):

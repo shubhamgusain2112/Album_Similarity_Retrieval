@@ -11,7 +11,7 @@ dependencies = ["numpy", "PyYAML"]
 
 [project.optional-dependencies]
 audio = ["torch", "transformers", "soundfile", "scipy", "librosa", "pandas"]
-ui = ["streamlit>=1.28"]
+ui = ["streamlit>=1.40"]
 analysis = ["scipy", "matplotlib"]
 test = ["pytest"]
 

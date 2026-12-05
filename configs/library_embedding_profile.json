@@ -1,0 +1,15 @@
+{
+  "model_name": "m-a-p/MERT-v1-95M",
+  "revision": "main",
+  "sample_rate": 24000,
+  "layer": "last_hidden_state",
+  "pooling": "mean",
+  "segment_strategy": "full",
+  "segment_seconds": null,
+  "dimension": 768,
+  "l2_normalize": true,
+  "decoder": "librosa",
+  "resample_type": "soxr_hq",
+  "mono": true,
+  "amplitude_normalization": "none"
+}

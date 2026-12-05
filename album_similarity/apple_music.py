@@ -226,6 +226,21 @@ def album_payload(info, country, audio_files, base_dir, genre_names):
     }
 
 
+def clear_previews(project_root, preview_dir=DEFAULT_PREVIEW_DIR):
+    """Delete all downloaded previews (the UI calls this when it quits). Embeddings stay in
+    the query cache, so reopening an album re-downloads its previews but skips MERT.
+
+    Returns:
+        True when a preview folder was deleted.
+    """
+    root = Path(project_root).resolve()
+    target = (root / preview_dir).resolve()
+    if target == root or not target.is_relative_to(root) or not target.is_dir():
+        return False
+    shutil.rmtree(target, ignore_errors=True)
+    return True
+
+
 def preview_dir_for(project_root, input_config, country, album_id):
     root = Path(project_root)
     return root / input_config.get("preview_dir", DEFAULT_PREVIEW_DIR) / country / album_id
