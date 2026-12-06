@@ -22,6 +22,12 @@ from test_data import config as data_config, fixture_fma  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 
 
+
+@pytest.fixture(autouse=True)
+def no_fma_requests(monkeypatch):
+    """Tests never contact freemusicarchive.org; tests of the check itself patch urlopen."""
+    monkeypatch.setattr(ui, "fma_page_status", lambda url, timeout=4.0: "unknown")
+
 # --- data step: track_info.csv --------------------------------------------------------
 
 def fma_with_titles(root, with_raw_tracks=True):
@@ -165,6 +171,95 @@ def test_hosted_player_without_fma_page_says_so(monkeypatch):
     assert "No preview or FMA page" in str(st.calls("markdown"))
 
 
+# --- FMA pages removed since 2017 ---------------------------------------------------
+
+class FakeResponse:
+    def __init__(self, status=200):
+        self.status = status
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def fake_urlopen(answers, calls):
+    import urllib.error
+
+    def urlopen(request, timeout=None):
+        calls.append(request.get_method())
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        if answer >= 400:
+            raise urllib.error.HTTPError(request.full_url, answer, "x", {}, None)
+        return FakeResponse(answer)
+    return urlopen
+
+
+@pytest.mark.parametrize("answers, expected, methods", [
+    ([200], "ok", ["HEAD"]),
+    ([404], "gone", ["HEAD"]),
+    ([410], "gone", ["HEAD"]),
+    ([405, 200], "ok", ["HEAD", "GET"]),           # server refuses HEAD
+    ([405, 404], "gone", ["HEAD", "GET"]),
+    ([403], "unknown", ["HEAD"]),                  # blocked: keep the link
+    ([OSError("timed out")], "unknown", ["HEAD"]),
+])
+def test_fma_page_status(monkeypatch, answers, expected, methods):
+    import urllib.request
+    monkeypatch.undo()                              # use the real check, not the autouse stub
+    monkeypatch.setattr(ui, "_FMA_STATUS", {})
+    calls = []
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen(list(answers), calls))
+    assert ui.fma_page_status("https://freemusicarchive.org/music/a/b/c") == expected
+    assert calls == methods
+    calls.clear()
+    second = ui.fma_page_status("https://freemusicarchive.org/music/a/b/c") if expected != "unknown" else None
+    assert calls == [] or expected == "unknown"     # definite answers are cached
+    if second:
+        assert second == expected
+
+
+def test_removed_fma_page_gets_a_note_not_a_link(monkeypatch):
+    st = TabStreamlit()
+    monkeypatch.setitem(sys.modules, "streamlit", st)
+    monkeypatch.setattr(ui, "fma_page_status", lambda url, timeout=4.0: "gone")
+    option = [{"track_id": "1", "label": "1. Cry", "source": "/no/file.mp3",
+               "url": "https://freemusicarchive.org/music/x/y/Cry"}]
+    st.session_state["as_hosted"] = True
+    ui.render_player(option, "k")
+    assert not st.calls("link_button") and "removed from freemusicarchive.org" in str(st.calls("markdown"))
+
+
+def test_local_player_drops_the_link_but_still_plays_a_removed_track(monkeypatch, tmp_path):
+    st = TabStreamlit()
+    monkeypatch.setitem(sys.modules, "streamlit", st)
+    monkeypatch.setattr(ui, "fma_page_status", lambda url, timeout=4.0: "gone")
+    audio = tmp_path / "000001.mp3"
+    audio.write_bytes(b"ID3")
+    ui.render_player([{"track_id": "1", "label": "1. Cry", "source": str(audio),
+                       "url": "https://freemusicarchive.org/music/x/y/Cry"}], "k")
+    assert st.calls("audio") and "FMA page" not in str(st.calls("markdown"))
+
+
+def test_results_check_their_fma_pages_together(library, monkeypatch):
+    checked = []
+    monkeypatch.setattr(ui, "fma_page_status", lambda url, timeout=4.0: checked.append(url) or "ok")
+    st = KeyedContainers()
+    monkeypatch.setitem(sys.modules, "streamlit", st)
+    st.session_state["query_album"] = "30"
+    ui.build_app(hosted_config(), library)
+    assert len(set(checked)) >= 3                   # at least one page per result card
+    assert any(name == "link_button" for calls in boxes(st, "result").values() for name, _, _ in calls)
+
+
+def test_card_text_is_not_covered_by_the_player():
+    css = ui.PAGE_CSS.replace("{{", "{").replace("}}", "}")
+    assert '[class*="st-key-as-box-"] [data-testid="stMarkdownContainer"] { margin-bottom: 0 !important; }' in css
+
+
 # --- hosted data: rebuilt on first start ---------------------------------------------
 
 def make_raw_inputs(root):
@@ -221,3 +316,13 @@ def test_hosted_requirements_have_no_audio_stack():
 def test_gitignore_pushes_only_what_the_hosted_app_needs(path, pushed):
     ignored = subprocess.run(["git", "check-ignore", "-q", "--no-index", path], cwd=ROOT).returncode == 0
     assert ignored is not pushed
+
+
+def test_title_is_large_and_has_no_subtitle(library, monkeypatch):
+    st = TabStreamlit()
+    monkeypatch.setitem(sys.modules, "streamlit", st)
+    ui.build_app(tab_config(), library)
+    hero = [c[1][0] for c in st.calls("markdown") if "as-hero" in str(c[1][0])]
+    assert hero == ['<div class="as-hero"><h1>Album Similarity</h1></div>']
+    css = ui.PAGE_CSS.replace("{{", "{").replace("}}", "}")
+    assert "font-size: clamp(1.6rem, 5vw, 3rem)" in css[css.index(".as-hero h1 {"):].split("}", 1)[0]

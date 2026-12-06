@@ -73,11 +73,10 @@ PAGE_CSS = f"""
 .block-container, [data-testid="stMainBlockContainer"] {{ max-width: 1040px; padding-top: 1.25rem; }}
 .as-hero {{ text-align: center; margin: 0.4rem 0 1rem 0; }}
 .as-hero h1 {{ font-family: 'Sixtyfour', 'Jetbrains Mono', monospace !important; color: {GREEN};
-                font-size: clamp(1.1rem, 2.8vw, 1.8rem); font-weight: 400;
+                font-size: clamp(1.6rem, 5vw, 3rem); font-weight: 400;
                 letter-spacing: 0.02em; line-height: 1.5; overflow-wrap: anywhere;
                 margin: 0; padding: 0.15em 0; }}
 .as-hero h1 .as-accent {{ color: {GREEN}; }}
-.as-hero p {{ color: #555555; margin: 0.5rem 0 0 0; font-size: 0.95rem; }}
 .as-muted {{ color: #555555; font-size: 0.85rem; }}
 .as-pool-note {{ text-align: center; margin-bottom: 1.75rem; }}
 .as-meta {{ color: #555555; font-size: 0.8rem; margin-top: 0.2rem; overflow-wrap: anywhere; }}
@@ -115,6 +114,11 @@ PAGE_CSS = f"""
                                  margin: 0.6rem 0 0.4rem 0; }}
 [class*="st-key-as-box-"] .as-card, [class*="st-key-as-box-"] .as-query {{ border: none; padding: 0; margin: 0;
                                                                        background: transparent; }}
+/* Streamlit pulls a markdown block up by its last paragraph's margin; the cards have no
+   paragraph, so without this the player row covers the card's last line. */
+[class*="st-key-as-box-"] [data-testid="stMarkdown"],
+[class*="st-key-as-box-"] [data-testid="stMarkdownContainer"] {{ margin-bottom: 0 !important; }}
+[class*="st-key-as-box-"] .as-card {{ padding-bottom: 0.35rem; }}
 .as-player-note {{ color: #555555; font-size: 0.75rem; }}
 .as-surprise-row {{ font-weight: 700; padding-top: 0.45rem; }}
 .as-explain {{ margin-top: 0.55rem; color: #111111; }}
@@ -850,15 +854,65 @@ def render_surprise_controls(config):
     return clicked
 
 
+FMA_STATUS_TTL = 24 * 3600
+_FMA_STATUS = {}
+
+
+def fma_page_status(url, timeout=4.0):
+    """'ok', 'gone' (404/410: removed from FMA since the 2017 dataset) or 'unknown'.
+
+    Cached for a day per URL. 'unknown' (no answer, blocked, other errors) keeps the link.
+    """
+    import time
+    import urllib.error
+    import urllib.request
+    cached = _FMA_STATUS.get(url)
+    if cached and time.time() - cached[1] < FMA_STATUS_TTL:
+        return cached[0]
+    headers = {"User-Agent": "album-similarity/0.1 (Leiden University research demo)"}
+    status = "unknown"
+    for method in ("HEAD", "GET"):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, method=method, headers=headers),
+                                        timeout=timeout) as response:
+                status = "ok" if response.status < 400 else "unknown"
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code in (404, 410):
+                status = "gone"
+                break
+            if exc.code != 405 or method == "GET":       # some servers refuse HEAD
+                break
+        except (OSError, ValueError):
+            break
+    if status != "unknown":
+        _FMA_STATUS[url] = (status, time.time())
+    return status
+
+
+def warm_fma_status(urls, workers=8):
+    """Check several FMA pages at once, so a page of results doesn't wait on each in turn."""
+    from concurrent.futures import ThreadPoolExecutor
+    todo = sorted({u for u in urls if u})
+    if todo:
+        with ThreadPoolExecutor(max_workers=min(workers, len(todo))) as pool:
+            list(pool.map(fma_page_status, todo))
+
+
 def _audio_format(source):
     suffix = Path(str(source).split("?", 1)[0]).suffix.lower()
     return {".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav"}.get(
         suffix, mimetypes.guess_type(str(source))[0] or "audio/mpeg")
 
 
+GONE_NOTE = ('<div class="as-player-note">This track has been removed from freemusicarchive.org '
+             'since the dataset was made.</div>')
+
+
 def render_player(options, key):
     """Track picker (closest first) beside an audio player, inside the album's card. The
-    hosted app has no FMA audio, so it links each track to its FMA page instead."""
+    hosted app has no FMA audio, so it links each track to its FMA page instead; pages
+    removed from FMA since 2017 get a note instead of a link to an error page."""
     st = _st()
     if not options:
         st.markdown('<div class="as-player-note">No audio for this album.</div>', unsafe_allow_html=True)
@@ -872,6 +926,11 @@ def render_player(options, key):
                               label_visibility="collapsed")
     option = by_id.get(chosen, {})
     source, url = option.get("source"), option.get("url")
+    if url and fma_page_status(url) == "gone":
+        url = None
+        gone = True
+    else:
+        gone = False
     playable = bool(source) and (str(source).startswith("http") or Path(source).is_file())
     if hosted or not playable:
         with audio_col:
@@ -880,6 +939,8 @@ def render_player(options, key):
                                help="Opens the track's page on freemusicarchive.org, which has its own player.")
             elif str(source or "").startswith("http"):
                 st.audio(str(source), format=_audio_format(source))
+            elif gone:
+                st.markdown(GONE_NOTE, unsafe_allow_html=True)
             else:
                 st.markdown('<div class="as-player-note">No preview or FMA page for this track.</div>',
                             unsafe_allow_html=True)
@@ -979,7 +1040,15 @@ def render_search(data, query):
     except (ValueError, NotImplementedError, KeyError):
         vector = None
     signature = query_signature(request)
-    options_for = lambda album_id: fma_track_options(album_id, data, vector)
+    options_cache = {}
+
+    def options_for(album_id):
+        if album_id not in options_cache:
+            options_cache[album_id] = fma_track_options(album_id, data, vector)
+        return options_cache[album_id]
+
+    warm_fma_status(options[0].get("url") for options in
+                    (options_for(r.album_id) for r in response.results) if options)
     render_query_details(request, response, data["album_metadata"], meta=query["meta"],
                          options=query["query_options"](vector, set(response.selected_track_ids)))
 
@@ -1236,8 +1305,7 @@ def build_app(config, project_root):
     else:
         search_tab, results_tab, data_tab = st.tabs(["Search", "Experiment Results", "Data"])
     with search_tab:
-        st.markdown('<div class="as-hero"><h1>Album Similarity</h1>'
-                    f'<p>{len(data["album_metadata"])} albums - {html.escape(backend.name)}</p></div>', unsafe_allow_html=True)
+        st.markdown('<div class="as-hero"><h1>Album Similarity</h1></div>', unsafe_allow_html=True)
         # Streamlit drops a widget's state in runs where it isn't drawn; re-assigning keeps the
         # other source's choices alive while the user switches between FMA and Apple Music.
         for key in KEEP_ACROSS_SOURCES:
