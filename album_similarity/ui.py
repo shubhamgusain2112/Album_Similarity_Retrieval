@@ -113,7 +113,7 @@ PAGE_CSS = f"""
 [class*="st-key-as-box-surprise"] {{ border: 2px dashed {GREEN}; }}
 [class*="st-key-as-box-query"] {{ border: 2px solid {GREEN}; border-radius: 14px; padding: 1.3rem 1.5rem 1rem;
                                  margin: 0.6rem 0 0.4rem 0; }}
-[class*="st-key-as-box-"] .as-card, [class*="st-key-as-box-"] .as-query {{ border: none; padding: 0; margin: 0;
+[class*="st-key-as-box-"] .as-card, [class*="st-key-as-box-"] .as-query {{ border: none; padding: 0 0 1rem; margin: 0;
                                                                        background: transparent; }}
 .as-player-note {{ color: #555555; font-size: 0.75rem; }}
 .as-surprise-row {{ font-weight: 700; padding-top: 0.45rem; }}
