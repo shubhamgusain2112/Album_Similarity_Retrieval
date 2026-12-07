@@ -70,6 +70,12 @@ def fake_convert(source, target):
     target.write_bytes(b"RIFF" + source.read_bytes())
 
 
+
+@pytest.fixture(autouse=True)
+def no_fma_requests(monkeypatch):
+    """Tests never contact freemusicarchive.org; tests of the check itself patch urlopen."""
+    monkeypatch.setattr(ui, "fma_page_status", lambda url, timeout=4.0: "unknown")
+
 # --- links, lookup, search ----------------------------------------------------------
 
 @pytest.mark.parametrize("text, expected", [

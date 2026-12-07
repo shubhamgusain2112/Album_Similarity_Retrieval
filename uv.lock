@@ -57,7 +57,7 @@ requires-dist = [
     { name = "scipy", marker = "extra == 'analysis'" },
     { name = "scipy", marker = "extra == 'audio'" },
     { name = "soundfile", marker = "extra == 'audio'" },
-    { name = "streamlit", marker = "extra == 'ui'", specifier = ">=1.28" },
+    { name = "streamlit", marker = "extra == 'ui'", specifier = ">=1.40" },
     { name = "torch", marker = "extra == 'audio'" },
     { name = "transformers", marker = "extra == 'audio'" },
 ]
