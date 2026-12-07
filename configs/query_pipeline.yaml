@@ -18,6 +18,7 @@ retrieval:
   track_setting: full
   seed: 42
   genre_weight: 0.5
+  alpha: 0.5
   top_k: 5
   exclude_same_artist: false
   mode: standard

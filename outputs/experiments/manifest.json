@@ -1,30 +1,29 @@
 {
   "schema_version": "1.0",
   "module": "evaluation",
-  "retrieval_backend": "baseline_audio_only",
+  "retrieval_backend": "shared_retrieval",
   "counts": {
     "stability": 413946,
-    "weight_sensitivity": 0,
-    "surprise_comparison": 0,
-    "summary": 24
+    "weight_sensitivity": 33930,
+    "surprise_comparison": 6786,
+    "summary": 62
   },
-  "skipped_by_experiment": {
-    "surprise_comparison": 1,
-    "weight_sensitivity": 1
-  },
-  "representation_manifest_sha256": "9f2d3a8c17d5e904a85887e4b067fe6355b613b4ffed7bb6ba83f56cfc6aa133",
+  "skipped_by_experiment": {},
+  "representation_manifest_sha256": "be36866e82d6cec2b20096abdfe43b60425c1f113c4baa29cea01e5789059c79",
   "files": {
-    "config.json": "2316d7bb5adb9471ca3149288db0ee087047b1eb5e414254fee10b606f370361",
-    "stability.csv": "30441211b03ba6f05750a75b780ba3e6d944ad4e55da7ce2aeded2e6d5e99e4a",
-    "weight_sensitivity.csv": "00a1fe86971308caca1bf8a746155cf12811d9b56d2f814a0c0b9b03a9a52feb",
-    "surprise_comparison.csv": "2a7813bbe3ac6ae9cad75c6845dfb1013bc1bb8924e37ad60df4c9f774fb8551",
-    "summary.csv": "90865bd538f13cde17053b5945a50c0cdfb9312f87f9c08f4af1c974f3940e62",
-    "analysis.json": "727a1813c71f304b72e9e6d3324c6c9d7f113e9df8e2b00cc4260d3f91a52130",
-    "skipped.json": "563c236bd29b9d45e00df8696bfa0a0fe65397ca19415468479bae64b933c3fe",
-    "figures/stability_by_setting.png": "f64105dc460be2efd3761c378367fba97ff0213788eb208f97385f18b6693c93",
-    "figures/stability_by_fraction.png": "4443a2ec0b7c28830eb1b345c197c6638f6f4953090a60ee58f05494bb739e14",
-    "figures/diversity_scatter_mean.png": "911501e37beb0d3f9d5b6bd9aa4dad2efe4d92951fb53638940065d1f46e4e6c",
-    "figures/diversity_scatter_medoid.png": "843a5c4e9f4fe6d3bc666d19b9d3e489d40198932cdb36d37f93f7e238b9f18a",
-    "figures/diversity_groups.png": "ffcc6ba37053888368d7e1500f4a104d3f3fc33a2ac467777618dc28c93ae7e2"
+    "config.json": "fcecd6df487196670aa47ec52ef2cca975fca713fd9e2c0c76abab52138f0f5e",
+    "stability.csv": "9c1fba9f7ca2148f9c2a282ee59ad182adcd746165ca9efdaeb64ae0878506f3",
+    "weight_sensitivity.csv": "97e5480ebb0c1408867bea70496dd847cb41d90522513e398ad1f369293355e5",
+    "surprise_comparison.csv": "8ee6ae38b0f7aa36d29d3074ffd0b03000aca27a44d8a30750e576e4f45af5d1",
+    "summary.csv": "5e26d4256328cbe0a101ed93ec18ccb47557ccb1d2cae77b55f6ffa6238e8cba",
+    "analysis.json": "8081dd0f46ebe795da08f3f3cd1eb769190642143ab60b7cfbed65425e23b712",
+    "skipped.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "figures/stability_by_setting.png": "305c00cf1cd655dedb48ee78b0c1123af85380d9b22a9f75c8af042596f978b7",
+    "figures/stability_by_fraction.png": "6bd3f3987715d5262e609dcc48387eec1a9b123aecd70bb5ba6b23aa2ab7f630",
+    "figures/diversity_scatter_mean.png": "f52f9e935826be7e4975fa2a5fcf3f4fa48aba9f284e6a76956edeea2ecd3a82",
+    "figures/diversity_scatter_medoid.png": "a644ebbd1179f3be86fba2705fe0a8c821d9e0010a8f95e4c9262a8187a16662",
+    "figures/diversity_groups.png": "9aeb1410e2386d511c2fba20dd3c8090780aa7f57c1db55599ed458b774bae9e",
+    "figures/weight_sensitivity.png": "1daa5943e5529d7365673729a365f128268a7d472464b1755bd2ce1d414e3618",
+    "figures/surprise_comparison.png": "c11d81a78374cd870131451be26576ed4ce33b07da9406e3325260b579625a0e"
   }
 }

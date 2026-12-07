@@ -6,28 +6,28 @@
         "metric": "top5_overlap",
         "track_setting": "one",
         "n_albums": 3393,
-        "mean_of_mean": 0.2044591806660772,
-        "mean_of_medoid": 0.2791983495431771,
-        "mean_difference_medoid_minus_mean": 0.0747391688770999,
-        "wilcoxon_p_value": 6.631913538696134e-167
+        "mean_of_mean": 0.21281756557618628,
+        "mean_of_medoid": 0.23542292956086058,
+        "mean_difference_medoid_minus_mean": 0.022605363984674318,
+        "wilcoxon_p_value": 2.459256409563492e-37
       },
       {
         "metric": "top5_overlap",
         "track_setting": "three",
         "n_albums": 3393,
-        "mean_of_mean": 0.5819274977895668,
-        "mean_of_medoid": 0.5407544945475979,
-        "mean_difference_medoid_minus_mean": -0.04117300324196878,
-        "wilcoxon_p_value": 3.921344261001536e-46
+        "mean_of_mean": 0.5829678750368406,
+        "mean_of_medoid": 0.5292602416740348,
+        "mean_difference_medoid_minus_mean": -0.05370763336280578,
+        "wilcoxon_p_value": 4.714770912165743e-120
       },
       {
         "metric": "top5_overlap",
         "track_setting": "half",
         "n_albums": 3393,
-        "mean_of_mean": 0.5322310639552019,
-        "mean_of_medoid": 0.44597701149425284,
-        "mean_difference_medoid_minus_mean": -0.08625405246094904,
-        "wilcoxon_p_value": 8.782125461544249e-103
+        "mean_of_mean": 0.5344680223990569,
+        "mean_of_medoid": 0.43912761567933983,
+        "mean_difference_medoid_minus_mean": -0.09534040671971707,
+        "wilcoxon_p_value": 6.430883582058847e-210
       },
       {
         "metric": "embedding_cosine",
@@ -35,7 +35,7 @@
         "n_albums": 3393,
         "mean_of_mean": 0.9364328687084582,
         "mean_of_medoid": 0.8995964179280264,
-        "mean_difference_medoid_minus_mean": -0.03683645078043174,
+        "mean_difference_medoid_minus_mean": -0.03683645078043173,
         "wilcoxon_p_value": 0.0
       },
       {
@@ -73,48 +73,48 @@
         "aggregation": "mean",
         "track_setting": "one",
         "albums_where_setting_is_whole_album": 0,
-        "mean_top5_overlap": 0.2044591806660772,
-        "mean_top5_overlap_excluding_whole_album": 0.2044591806660772,
+        "mean_top5_overlap": 0.21281756557618628,
+        "mean_top5_overlap_excluding_whole_album": 0.21281756557618628,
         "n_albums_excluding_whole_album": 3393
       },
       {
         "aggregation": "mean",
         "track_setting": "three",
         "albums_where_setting_is_whole_album": 600,
-        "mean_top5_overlap": 0.5819274977895668,
-        "mean_top5_overlap_excluding_whole_album": 0.4921160042964554,
+        "mean_top5_overlap": 0.5829678750368406,
+        "mean_top5_overlap_excluding_whole_album": 0.4933798782670964,
         "n_albums_excluding_whole_album": 2793
       },
       {
         "aggregation": "mean",
         "track_setting": "half",
         "albums_where_setting_is_whole_album": 0,
-        "mean_top5_overlap": 0.5322310639552019,
-        "mean_top5_overlap_excluding_whole_album": 0.5322310639552019,
+        "mean_top5_overlap": 0.5344680223990569,
+        "mean_top5_overlap_excluding_whole_album": 0.5344680223990569,
         "n_albums_excluding_whole_album": 3393
       },
       {
         "aggregation": "medoid",
         "track_setting": "one",
         "albums_where_setting_is_whole_album": 0,
-        "mean_top5_overlap": 0.2791983495431771,
-        "mean_top5_overlap_excluding_whole_album": 0.2791983495431771,
+        "mean_top5_overlap": 0.23542292956086058,
+        "mean_top5_overlap_excluding_whole_album": 0.23542292956086058,
         "n_albums_excluding_whole_album": 3393
       },
       {
         "aggregation": "medoid",
         "track_setting": "three",
         "albums_where_setting_is_whole_album": 600,
-        "mean_top5_overlap": 0.5407544945475979,
-        "mean_top5_overlap_excluding_whole_album": 0.44209810239885433,
+        "mean_top5_overlap": 0.5292602416740348,
+        "mean_top5_overlap_excluding_whole_album": 0.4281346222699607,
         "n_albums_excluding_whole_album": 2793
       },
       {
         "aggregation": "medoid",
         "track_setting": "half",
         "albums_where_setting_is_whole_album": 0,
-        "mean_top5_overlap": 0.44597701149425284,
-        "mean_top5_overlap_excluding_whole_album": 0.44597701149425284,
+        "mean_top5_overlap": 0.43912761567933983,
+        "mean_top5_overlap_excluding_whole_album": 0.43912761567933983,
         "n_albums_excluding_whole_album": 3393
       }
     ],
@@ -127,7 +127,7 @@
         "aggregation": "mean",
         "track_setting": "one",
         "metric": "top5_overlap",
-        "spearman_rho": -0.7105133693844454,
+        "spearman_rho": -0.7139082340513248,
         "p_value": 0.0,
         "n_albums": 3393
       },
@@ -143,15 +143,15 @@
         "aggregation": "mean",
         "track_setting": "three",
         "metric": "top5_overlap",
-        "spearman_rho": -0.5859679040326838,
-        "p_value": 0.0,
+        "spearman_rho": -0.5852861529475144,
+        "p_value": 3.502048580571e-311,
         "n_albums": 3393
       },
       {
         "aggregation": "mean",
         "track_setting": "three",
         "metric": "embedding_cosine",
-        "spearman_rho": -0.7245938037634649,
+        "spearman_rho": -0.7243294505425105,
         "p_value": 0.0,
         "n_albums": 3393
       },
@@ -159,8 +159,8 @@
         "aggregation": "mean",
         "track_setting": "half",
         "metric": "top5_overlap",
-        "spearman_rho": -0.5517774143325084,
-        "p_value": 1.1313875790660095e-269,
+        "spearman_rho": -0.5427338283538076,
+        "p_value": 2.923550495712941e-259,
         "n_albums": 3393
       },
       {
@@ -175,8 +175,8 @@
         "aggregation": "medoid",
         "track_setting": "one",
         "metric": "top5_overlap",
-        "spearman_rho": -0.5337818946365505,
-        "p_value": 2.9116137067440937e-249,
+        "spearman_rho": -0.6870191160283851,
+        "p_value": 0.0,
         "n_albums": 3393
       },
       {
@@ -191,15 +191,15 @@
         "aggregation": "medoid",
         "track_setting": "three",
         "metric": "top5_overlap",
-        "spearman_rho": -0.38536744719491606,
-        "p_value": 1.483331286038714e-120,
+        "spearman_rho": -0.5391112906599589,
+        "p_value": 3.533579663099157e-255,
         "n_albums": 3393
       },
       {
         "aggregation": "medoid",
         "track_setting": "three",
         "metric": "embedding_cosine",
-        "spearman_rho": -0.6754061773674582,
+        "spearman_rho": -0.6766105956156728,
         "p_value": 0.0,
         "n_albums": 3393
       },
@@ -207,8 +207,8 @@
         "aggregation": "medoid",
         "track_setting": "half",
         "metric": "top5_overlap",
-        "spearman_rho": -0.1983804966166573,
-        "p_value": 1.8696231327844706e-31,
+        "spearman_rho": -0.4652449144922909,
+        "p_value": 7.178862654772793e-182,
         "n_albums": 3393
       },
       {
@@ -226,120 +226,120 @@
         "track_setting": "one",
         "diversity_group": "low",
         "n_albums": 1131,
-        "mean_top5_overlap": 0.36400530503978784,
-        "std_top5_overlap": 0.17414559051981585,
+        "mean_top5_overlap": 0.3717064544650751,
+        "std_top5_overlap": 0.16658625165807908,
         "mean_embedding_cosine": 0.9711240377398089,
         "std_embedding_cosine": 0.010047367134398192,
-        "share_overlap_at_least_0.8": 0.01768346595932803
-      },
-      {
-        "aggregation": "mean",
-        "track_setting": "one",
-        "diversity_group": "mid",
-        "n_albums": 1131,
-        "mean_top5_overlap": 0.1635455349248453,
-        "std_top5_overlap": 0.12199333510356819,
-        "mean_embedding_cosine": 0.9399418795127314,
-        "std_embedding_cosine": 0.010201695276764339,
-        "share_overlap_at_least_0.8": 0.0
-      },
-      {
-        "aggregation": "mean",
-        "track_setting": "one",
-        "diversity_group": "high",
-        "n_albums": 1131,
-        "mean_top5_overlap": 0.08582670203359859,
-        "std_top5_overlap": 0.08638718170236037,
-        "mean_embedding_cosine": 0.8982326888728346,
-        "std_embedding_cosine": 0.02417745912096386,
-        "share_overlap_at_least_0.8": 0.0
-      },
-      {
-        "aggregation": "mean",
-        "track_setting": "three",
-        "diversity_group": "low",
-        "n_albums": 1131,
-        "mean_top5_overlap": 0.7436427939876216,
-        "std_top5_overlap": 0.1899962544781516,
-        "mean_embedding_cosine": 0.9956654227208005,
-        "std_embedding_cosine": 0.003415793131952507,
-        "share_overlap_at_least_0.8": 0.376657824933687
-      },
-      {
-        "aggregation": "mean",
-        "track_setting": "three",
-        "diversity_group": "mid",
-        "n_albums": 1131,
-        "mean_top5_overlap": 0.5919451812555261,
-        "std_top5_overlap": 0.24045811844635057,
-        "mean_embedding_cosine": 0.9896830327615023,
-        "std_embedding_cosine": 0.006333720071910671,
-        "share_overlap_at_least_0.8": 0.21573828470380194
-      },
-      {
-        "aggregation": "mean",
-        "track_setting": "three",
-        "diversity_group": "high",
-        "n_albums": 1131,
-        "mean_top5_overlap": 0.4101945181255527,
-        "std_top5_overlap": 0.23521625750132857,
-        "mean_embedding_cosine": 0.977367692256589,
-        "std_embedding_cosine": 0.011501582981581895,
-        "share_overlap_at_least_0.8": 0.09460654288240496
-      },
-      {
-        "aggregation": "mean",
-        "track_setting": "half",
-        "diversity_group": "low",
-        "n_albums": 1131,
-        "mean_top5_overlap": 0.6582316534040672,
-        "std_top5_overlap": 0.14511168511345798,
-        "mean_embedding_cosine": 0.9938537487905993,
-        "std_embedding_cosine": 0.003288190414526408,
-        "share_overlap_at_least_0.8": 0.1786030061892131
-      },
-      {
-        "aggregation": "mean",
-        "track_setting": "half",
-        "diversity_group": "mid",
-        "n_albums": 1131,
-        "mean_top5_overlap": 0.5035985853227233,
-        "std_top5_overlap": 0.16167938818652364,
-        "mean_embedding_cosine": 0.9877523793653568,
-        "std_embedding_cosine": 0.005449269402033923,
-        "share_overlap_at_least_0.8": 0.03713527851458886
-      },
-      {
-        "aggregation": "mean",
-        "track_setting": "half",
-        "diversity_group": "high",
-        "n_albums": 1131,
-        "mean_top5_overlap": 0.43486295313881523,
-        "std_top5_overlap": 0.1559420523124306,
-        "mean_embedding_cosine": 0.9813452942245049,
-        "std_embedding_cosine": 0.010790526742152223,
         "share_overlap_at_least_0.8": 0.013262599469496022
       },
       {
+        "aggregation": "mean",
+        "track_setting": "one",
+        "diversity_group": "mid",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.17033598585322723,
+        "std_top5_overlap": 0.11748873915301915,
+        "mean_embedding_cosine": 0.9399418795127314,
+        "std_embedding_cosine": 0.010201695276764339,
+        "share_overlap_at_least_0.8": 0.0008841732979664014
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "one",
+        "diversity_group": "high",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.09641025641025643,
+        "std_top5_overlap": 0.08455728351595689,
+        "mean_embedding_cosine": 0.8982326888728346,
+        "std_embedding_cosine": 0.024177459120963862,
+        "share_overlap_at_least_0.8": 0.0
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "three",
+        "diversity_group": "low",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.7441556145004422,
+        "std_top5_overlap": 0.18940864800660087,
+        "mean_embedding_cosine": 0.9956654227208005,
+        "std_embedding_cosine": 0.0034157931319525087,
+        "share_overlap_at_least_0.8": 0.3863837312113174
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "three",
+        "diversity_group": "mid",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.5891246684350132,
+        "std_top5_overlap": 0.241410371835735,
+        "mean_embedding_cosine": 0.9896830327615023,
+        "std_embedding_cosine": 0.006333720071910669,
+        "share_overlap_at_least_0.8": 0.21308576480990274
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "three",
+        "diversity_group": "high",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.41562334217506636,
+        "std_top5_overlap": 0.23539203891727975,
+        "mean_embedding_cosine": 0.977367692256589,
+        "std_embedding_cosine": 0.011501582981581894,
+        "share_overlap_at_least_0.8": 0.09814323607427056
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "half",
+        "diversity_group": "low",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.654633068081344,
+        "std_top5_overlap": 0.14891205078883332,
+        "mean_embedding_cosine": 0.9938537487905993,
+        "std_embedding_cosine": 0.0032881904145264113,
+        "share_overlap_at_least_0.8": 0.1883289124668435
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "half",
+        "diversity_group": "mid",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.5037400530503979,
+        "std_top5_overlap": 0.1527288057964089,
+        "mean_embedding_cosine": 0.9877523793653565,
+        "std_embedding_cosine": 0.005449269402033937,
+        "share_overlap_at_least_0.8": 0.03183023872679045
+      },
+      {
+        "aggregation": "mean",
+        "track_setting": "half",
+        "diversity_group": "high",
+        "n_albums": 1131,
+        "mean_top5_overlap": 0.44503094606542887,
+        "std_top5_overlap": 0.14286596824367068,
+        "mean_embedding_cosine": 0.9813452942245049,
+        "std_embedding_cosine": 0.010790526742152216,
+        "share_overlap_at_least_0.8": 0.004420866489832007
+      },
+      {
         "aggregation": "medoid",
         "track_setting": "one",
         "diversity_group": "low",
         "n_albums": 1131,
-        "mean_top5_overlap": 0.38966401414677276,
-        "std_top5_overlap": 0.1604177961277733,
-        "mean_embedding_cosine": 0.9529881640434791,
-        "std_embedding_cosine": 0.017253688107298437,
-        "share_overlap_at_least_0.8": 0.007957559681697613
+        "mean_top5_overlap": 0.37694960212201595,
+        "std_top5_overlap": 0.16296961041244207,
+        "mean_embedding_cosine": 0.9529881640434789,
+        "std_embedding_cosine": 0.017253688107298434,
+        "share_overlap_at_least_0.8": 0.01237842617152962
       },
       {
         "aggregation": "medoid",
         "track_setting": "one",
         "diversity_group": "mid",
         "n_albums": 1131,
-        "mean_top5_overlap": 0.25267904509283823,
-        "std_top5_overlap": 0.12277103840172482,
-        "mean_embedding_cosine": 0.9025710586082711,
-        "std_embedding_cosine": 0.02100752184783871,
+        "mean_top5_overlap": 0.20018567639257295,
+        "std_top5_overlap": 0.10937578726071184,
+        "mean_embedding_cosine": 0.902571058608271,
+        "std_embedding_cosine": 0.021007521847838714,
         "share_overlap_at_least_0.8": 0.0
       },
       {
@@ -347,10 +347,10 @@
         "track_setting": "one",
         "diversity_group": "high",
         "n_albums": 1131,
-        "mean_top5_overlap": 0.19525198938992047,
-        "std_top5_overlap": 0.11929736469811447,
+        "mean_top5_overlap": 0.12913351016799293,
+        "std_top5_overlap": 0.08933555535897303,
         "mean_embedding_cosine": 0.8432300311323295,
-        "std_embedding_cosine": 0.03899704107997388,
+        "std_embedding_cosine": 0.03899704107997387,
         "share_overlap_at_least_0.8": 0.0
       },
       {
@@ -358,72 +358,72 @@
         "track_setting": "three",
         "diversity_group": "low",
         "n_albums": 1131,
-        "mean_top5_overlap": 0.6559770114942528,
-        "std_top5_overlap": 0.25410017431340964,
+        "mean_top5_overlap": 0.6879045092838197,
+        "std_top5_overlap": 0.22773710524098215,
         "mean_embedding_cosine": 0.9772451211014199,
         "std_embedding_cosine": 0.01832013482082038,
-        "share_overlap_at_least_0.8": 0.3280282935455349
+        "share_overlap_at_least_0.8": 0.33421750663129973
       },
       {
         "aggregation": "medoid",
         "track_setting": "three",
         "diversity_group": "mid",
         "n_albums": 1131,
-        "mean_top5_overlap": 0.5424137931034483,
-        "std_top5_overlap": 0.2774688220463914,
-        "mean_embedding_cosine": 0.9500490292228257,
-        "std_embedding_cosine": 0.03169527373759161,
-        "share_overlap_at_least_0.8": 0.22811671087533156
+        "mean_top5_overlap": 0.5287444739168877,
+        "std_top5_overlap": 0.27005574179266695,
+        "mean_embedding_cosine": 0.9500490292228255,
+        "std_embedding_cosine": 0.0316952737375916,
+        "share_overlap_at_least_0.8": 0.20247568523430592
       },
       {
         "aggregation": "medoid",
         "track_setting": "three",
         "diversity_group": "high",
         "n_albums": 1131,
-        "mean_top5_overlap": 0.4238726790450928,
-        "std_top5_overlap": 0.2561070670495601,
+        "mean_top5_overlap": 0.371131741821397,
+        "std_top5_overlap": 0.246989934534743,
         "mean_embedding_cosine": 0.9077826518293786,
-        "std_embedding_cosine": 0.04599392587890912,
-        "share_overlap_at_least_0.8": 0.1184792219274978
+        "std_embedding_cosine": 0.04599392587890911,
+        "share_overlap_at_least_0.8": 0.09637488947833775
       },
       {
         "aggregation": "medoid",
         "track_setting": "half",
         "diversity_group": "low",
         "n_albums": 1131,
-        "mean_top5_overlap": 0.5007427055702917,
-        "std_top5_overlap": 0.21907079739656185,
+        "mean_top5_overlap": 0.5555614500442086,
+        "std_top5_overlap": 0.1862017140098243,
         "mean_embedding_cosine": 0.9632258402140884,
         "std_embedding_cosine": 0.02280439000112862,
-        "share_overlap_at_least_0.8": 0.07692307692307693
+        "share_overlap_at_least_0.8": 0.09018567639257294
       },
       {
         "aggregation": "medoid",
         "track_setting": "half",
         "diversity_group": "mid",
         "n_albums": 1131,
-        "mean_top5_overlap": 0.4172944297082228,
-        "std_top5_overlap": 0.20190710418694233,
+        "mean_top5_overlap": 0.4044031830238727,
+        "std_top5_overlap": 0.17559777083608652,
         "mean_embedding_cosine": 0.9283659732720181,
         "std_embedding_cosine": 0.0377561203056254,
-        "share_overlap_at_least_0.8": 0.015915119363395226
+        "share_overlap_at_least_0.8": 0.007073386383731211
       },
       {
         "aggregation": "medoid",
         "track_setting": "half",
         "diversity_group": "high",
         "n_albums": 1131,
-        "mean_top5_overlap": 0.419893899204244,
-        "std_top5_overlap": 0.1776951433041933,
-        "mean_embedding_cosine": 0.8984070417457677,
+        "mean_top5_overlap": 0.3574182139699381,
+        "std_top5_overlap": 0.15146850832133543,
+        "mean_embedding_cosine": 0.8984070417457678,
         "std_embedding_cosine": 0.05912368855850955,
-        "share_overlap_at_least_0.8": 0.007957559681697613
+        "share_overlap_at_least_0.8": 0.0008841732979664014
       }
     ],
     "confounds": {
       "diversity_vs_valid_track_count": {
         "spearman_rho": 0.27575059081390396,
-        "p_value": 2.8901508212905676e-60,
+        "p_value": 2.890150821290449e-60,
         "n_albums": 3393
       },
       "note": "If diversity tracks album size, 'three' observes a smaller fraction of larger albums; compare with the 'half' setting, whose fraction is fixed."

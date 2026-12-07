@@ -263,7 +263,8 @@ def build_external_query(album, ids, vectors, request, artifacts, profile, confi
     """
     selected = sample_tracks(ids, request.track_setting, request.seed)
     rows = {tid: row for row, tid in enumerate(ids)}
-    vector = aggregate(vectors[[rows[tid] for tid in selected]], request.aggregation, selected)
+    selected_vectors = vectors[[rows[tid] for tid in selected]]
+    vector = aggregate(selected_vectors, request.aggregation, selected)
     genres, genre_warnings = map_query_genres(album, artifacts, config)
     metadata = {key: album[key] for key in ("title", "artist_names", "source_artist_ids", "source_url",
                 "artwork_url", "genre_names", "release_date", "storefront", "upc")}
@@ -275,6 +276,7 @@ def build_external_query(album, ids, vectors, request, artifacts, profile, confi
         diversity=compute_diversity(vectors), exclude_album_ids=list(album["exclude_album_ids"]),
         source=album["source"], metadata=metadata, warnings=list(warnings or []) + genre_warnings,
         aggregation=request.aggregation, track_setting=request.track_setting, seed=request.seed,
+        track_embeddings=selected_vectors,
     )
 
 

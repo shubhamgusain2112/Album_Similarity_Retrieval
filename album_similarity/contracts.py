@@ -90,6 +90,8 @@ class QueryRepresentation:
         aggregation: Method used to produce embedding.
         track_setting: Subset setting used to produce embedding.
         seed: Sampling seed used to produce embedding.
+        track_embeddings: Optional unit float32 [Q,D] vectors aligned with selected_track_ids.
+            Required for retrieval when the track-matching weight is nonzero.
     """
 
     query_album_id: str
@@ -106,6 +108,7 @@ class QueryRepresentation:
     aggregation: Aggregation = "mean"
     track_setting: TrackSetting = "full"
     seed: int = 42
+    track_embeddings: np.ndarray | None = None
 
 # Every column is required unless its value is explicitly allowed to be empty.
 TABLE_COLUMNS = {

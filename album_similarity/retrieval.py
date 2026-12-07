@@ -363,6 +363,10 @@ def load_retrieval_artifacts(representation_dir, prepared_dir, embeddings_dir=No
         artifacts["embedding_profile"] = json.loads(
             upstream_manifest.read_text(encoding="utf-8")).get("embedding_profile")
     validate_retrieval_artifacts(artifacts)
+    artifacts["track_norms"] = np.linalg.norm(tracks, axis=1)
+    artifacts["album_track_rows"] = {
+        aid: np.array([artifacts["track_row"][tid] for tid in _valid_tracks(artifacts, aid)])
+        for aid in album_ids}
     return artifacts
 
 
@@ -438,6 +442,42 @@ def compute_similarities(query_vector, candidate_vectors):
     if query_norm == 0 or np.any(norms == 0):
         raise ValueError("audio vectors must have nonzero norms")
     return np.clip((candidates @ query) / (norms * query_norm), -1, 1)
+
+
+def compute_track_matching(query_tracks, candidate_ids, artifacts):
+    """Measure how well each candidate covers the query's selected tracks.
+
+    Args:
+        query_tracks: Unit float32 [Q,D] embeddings for the selected query tracks.
+        candidate_ids: Candidate album IDs, in the desired score-array order.
+        artifacts: Local track embeddings and each album's complete valid track IDs.
+
+    Returns:
+        Float64 [C] scores: mean over query tracks of their best candidate-track cosine.
+        Matching is directional and permits reusing a candidate track.
+    """
+    _check_vectors(query_tracks, "query track embeddings")
+    if len(query_tracks) == 0:
+        raise ValueError("track matching requires at least one query track")
+    tracks = artifacts["track_embeddings"]
+    if query_tracks.shape[1] != tracks.shape[1]:
+        raise ValueError("query and candidate track dimensions differ")
+    if not candidate_ids:
+        return np.empty(0, dtype=np.float64)
+    track_row = artifacts.get("track_row") or {tid: i for i, tid in enumerate(artifacts["track_ids"])}
+    cached_rows = artifacts.get("album_track_rows", {})
+    groups = [cached_rows[aid] if aid in cached_rows else
+              np.array([track_row[tid] for tid in _valid_tracks(artifacts, aid)]) for aid in candidate_ids]
+    if any(len(group) == 0 for group in groups):
+        raise ValueError("candidate albums must contain valid tracks")
+    norms = artifacts.get("track_norms")
+    if norms is None:
+        norms = np.linalg.norm(tracks, axis=1)
+    query_norms = np.linalg.norm(query_tracks.astype(np.float64), axis=1)
+    similarities = np.clip((query_tracks @ tracks.T) / query_norms[:, None] / norms[None, :], -1, 1)
+    starts = np.r_[0, np.cumsum([len(group) for group in groups])[:-1]]
+    best_matches = np.maximum.reduceat(similarities[:, np.concatenate(groups)], starts, axis=1)
+    return best_matches.mean(axis=0)
 
 
 def compute_genre_similarities(query_genres, candidate_genres, available_mask):
@@ -684,6 +724,10 @@ def validate_external_query(query, request, artifacts):
     _check_ids(query.selected_track_ids, "selected query tracks")
     if not query.selected_track_ids:
         raise ValueError("external query must contain at least one usable track")
+    if query.track_embeddings is not None:
+        _check_vectors(query.track_embeddings, "external query tracks", len(query.selected_track_ids))
+        if query.track_embeddings.shape[1] != dimension:
+            raise ValueError("external query track dimensions differ from the library")
     for name in ("genre_ids", "artist_ids", "exclude_album_ids"):
         _check_ids(getattr(query, name), name)
     if set(query.exclude_album_ids) - set(artifacts["album_ids"]):
@@ -701,7 +745,9 @@ def retrieve(request: RetrievalRequest, artifacts: dict, config: dict | None = N
     Args:
         request: Validated RetrievalRequest with the query and ranking settings.
         artifacts: Loaded retrieval dictionary, treated as read-only.
-        config: Optional normalization, missing-genre and Surprise settings.
+        config: Optional alpha, normalization, missing-genre and Surprise settings.
+            Audio similarity is alpha * album cosine + (1-alpha) * track matching;
+            alpha defaults to 0.5, before the existing audio/genre fusion.
         query_representation: Optional external album representation. It is scored
             against the existing library without changing or expanding that library.
 
@@ -714,6 +760,9 @@ def retrieve(request: RetrievalRequest, artifacts: dict, config: dict | None = N
         ValueError: Query settings, genre policy or Surprise thresholds are invalid.
     """
     config = config or {}
+    alpha = config.get("alpha", 0.5)
+    if isinstance(alpha, bool) or not isinstance(alpha, (int, float)) or not np.isfinite(alpha) or not 0 <= alpha <= 1:
+        raise ValueError("alpha must be a finite number in [0,1]")
     external = query_representation
     if external is not None:
         validate_external_query(external, request, artifacts)
@@ -740,6 +789,16 @@ def retrieve(request: RetrievalRequest, artifacts: dict, config: dict | None = N
         candidates = [aid for aid in candidates if _has_genres(artifacts, aid)]
     rows = [album_row[aid] for aid in candidates]
     raw = compute_similarities(query, _matrices(artifacts)[request.aggregation][rows])
+    if alpha < 1:
+        if external is not None:
+            if external.track_embeddings is None:
+                raise ValueError("external track_embeddings are required when alpha < 1")
+            query_tracks = external.track_embeddings
+        else:
+            track_row = artifacts.get("track_row") or {tid: i for i, tid in enumerate(artifacts["track_ids"])}
+            query_tracks = artifacts["track_embeddings"][[track_row[tid] for tid in selected]]
+        matching = compute_track_matching(query_tracks, candidates, artifacts)
+        raw = alpha * raw + (1 - alpha) * matching
     audio = normalize_audio_scores(raw, config.get("score_normalization", "cosine_range"))
     genre_row = artifacts.get("genre_row", album_row)
     query_genres = (np.array([gid in external.genre_ids for gid in artifacts["genre_ids"]], dtype=np.float32)
