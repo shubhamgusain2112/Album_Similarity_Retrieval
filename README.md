@@ -50,7 +50,7 @@ python -m zipfile -e fma_metadata.zip data/raw/
 curl -O https://os.unil.cloud.switch.ch/fma/fma_medium.zip
 python -m zipfile -e fma_medium.zip data/raw/
 ```
-If ```curl``` asks for a URL, quit and run ```curl.exe -O``` instead of ```curl -O```.
+If ```curl``` asks for a URL on windows, quit and run ```curl.exe -O``` instead of ```curl -O```.
 
 ### Install the packages for running the code
 On top of the `.venv` setup above (run from the repo folder, with the `.venv` active):
