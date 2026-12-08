@@ -525,7 +525,7 @@ def dataset_figures(album_metadata):
         xs = list(range(min(counts), cap + 1))
         ys = [sum(1 for c in counts if (c == x if x < cap else c >= cap)) for x in xs]
         fig, ax = plt.subplots(figsize=(9, 3.4), layout="constrained")
-        ax.bar(xs, ys, width=0.72, color=blue)
+        ax.bar(xs, ys, width=0.72, color=GREEN)
         ax.set_xticks(xs[::2], [str(x) if x < cap else f"{cap}+" for x in xs[::2]])
         ax.set_xlabel("Usable tracks on the album")
         ax.set_ylabel("Albums")
@@ -539,7 +539,7 @@ def dataset_figures(album_metadata):
         fig, ax = plt.subplots(figsize=(9, 0.32 * len(genres) + 0.9), layout="constrained")
         names = [name for name, _ in genres][::-1]
         values = [value for _, value in genres][::-1]
-        ax.barh(names, values, height=0.65, color=blue)
+        ax.barh(names, values, height=0.65, color=GREEN)
         for y, value in enumerate(values):
             ax.annotate(f"{value:,}", (value, y), xytext=(4, 0), textcoords="offset points",
                         va="center", fontsize=8, color=INK_2)
@@ -553,7 +553,7 @@ def dataset_figures(album_metadata):
     if len(diversity) > 1:
         median = float(np.median(diversity))
         fig, ax = plt.subplots(figsize=(9, 3.4), layout="constrained")
-        ax.hist(diversity, bins=40, color=blue, edgecolor="white", linewidth=0.6)
+        ax.hist(diversity, bins=40, color=GREEN, edgecolor="white", linewidth=0.6)
         ax.axvline(median, color=INK, linewidth=1.2, linestyle="--")
         ax.annotate(f"median {median:.3f}", (median, 1), xycoords=("data", "axes fraction"),
                     xytext=(6, -12), textcoords="offset points", fontsize=9, color=INK)
