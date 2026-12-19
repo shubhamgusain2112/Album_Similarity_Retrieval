@@ -683,26 +683,9 @@ def plot_surprise_comparison(surprise_rows, output_dir):
     B; return generated image paths."""
     if not surprise_rows:
         return []
-    plt = _pyplot()
-    fig, axes = plt.subplots(1, 2, figsize=(9, 3.8), layout="constrained")
-    strategies = [s for s in SURPRISE_STRATEGIES if any(r["strategy"] == s for r in surprise_rows)]
-    scores = [[float(r["surprise_score"]) for r in surprise_rows
-               if r["strategy"] == s and r["surprise_score"] not in (None, "")] for s in strategies]
-    parts = axes[0].boxplot([v if v else [np.nan] for v in scores], widths=0.5, patch_artist=True)
-    for patch, s in zip(parts["boxes"], strategies):
-        patch.set(facecolor=SERIES[s], alpha=0.6, edgecolor=SERIES[s])
-    axes[0].set_xticks(range(1, len(strategies) + 1), strategies)
-    axes[0].set_title("Surprise score of the recommendation", loc="left")
-    rates = [np.mean([bool(r["recommended_album_id"]) for r in surprise_rows if r["strategy"] == s])
-             for s in strategies]
-    axes[1].bar(strategies, rates, color=[SERIES[s] for s in strategies], width=0.5)
-    for i, rate in enumerate(rates):
-        axes[1].annotate(f"{rate:.0%}", (i, rate), xytext=(0, 4), textcoords="offset points",
-                         ha="center", color=INK)
-    axes[1].set_ylim(0, 1.1)
-    axes[1].set_title("Queries with at least one candidate", loc="left")
-    fig.suptitle("Surprise Me - strategy A vs B", color=INK, fontsize=12, x=0.01, ha="left")
-    return [_save(fig, Path(output_dir) / "surprise_comparison.png")]
+    from album_similarity.retrieval_experiments import plot_surprise
+    return [plot_surprise(surprise_rows, output_dir)]
+
  
  
 def plot_results(experiment_results, output_dir):

@@ -42,6 +42,7 @@ if __name__ == "__main__" and __package__ in (None, ""):
 import numpy as np
  
 from album_similarity.contracts import RetrievalRequest
+from album_similarity.retrieval_experiments import BALANCE_FIGURES
 from album_similarity.representation import _sort_id, resolve_track_count
 from album_similarity.utils import read_table, run_module
  
@@ -54,6 +55,7 @@ STRATEGY_LABELS = {"surprise_a": "A · Same genre, different sound",
 GREEN = "#15803d"
 LIGHT_GREEN = "#e3f3e8"
 FIGURES = {
+    **BALANCE_FIGURES,
     "rq1": [("stability_by_setting.png", "Top-5 overlap and vector cosine with the full album, per setting (95% CI)."),
             ("stability_by_fraction.png", "Top-5 overlap against the fraction of the album heard.")],
     "rq2": [("diversity_groups.png", "Stability per diversity tertile."),
@@ -568,7 +570,8 @@ def dataset_figures(album_metadata):
 def load_experiment_results(experiment_dir):
     """Summary, analysis, skipped cases, and figure paths, or None if never run."""
     experiment_dir = Path(experiment_dir)
-    if not (experiment_dir / "summary.csv").is_file():
+    summary = experiment_dir / "summary.csv"
+    if not summary.is_file() and not (experiment_dir / "figures/alpha_sensitivity.png").is_file():
         return None
  
     def load_json(name, default):
@@ -578,7 +581,7 @@ def load_experiment_results(experiment_dir):
     figures_dir = experiment_dir / "figures"
     return {
         "directory": str(experiment_dir),
-        "summary": read_table(experiment_dir / "summary.csv", "summary"),
+        "summary": read_table(summary, "summary") if summary.is_file() else [],
         "analysis": load_json("analysis.json", {}),
         "skipped": load_json("skipped.json", []),
         "manifest": load_json("manifest.json", {}),
@@ -1216,7 +1219,7 @@ def render_experiment_summary(experiment_results):
         return shown
  
     rq1, rq2, rq3, surprise = st.tabs(["Partial albums", "Diversity",
-                                       "Genre weight", "Surprise-Me!"])
+                                       "Similarity balance", "Surprise-Me!"])
     with rq1:
         overlap = summary_pivot(experiment_results["summary"], "stability", "top5_overlap")
         if overlap:
@@ -1246,7 +1249,11 @@ def render_experiment_summary(experiment_results):
             st.markdown('<div class="as-gap"></div>', unsafe_allow_html=True)
         show("rq2")
     with rq3:
-        if not show("rq3"):
+        if "alpha_sensitivity.png" in figures:
+            for title in BALANCE_FIGURES:
+                st.markdown(f"#### {title}")
+                show(title)
+        elif not show("rq3"):
             st.info(_skipped_reason(experiment_results, "weight_sensitivity"))
     with surprise:
         if not show("surprise"):
@@ -1329,7 +1336,8 @@ def build_app(config, project_root):
     with data_tab:
         render_data_overview(data)
     with results_tab:
-        render_experiment_summary(data["experiment_results"])
+        directory = config["paths"]["experiment_dir"]
+        render_experiment_summary(_with_directory(load_experiment_results(Path(project_root) / directory), directory))
     return None
  
  

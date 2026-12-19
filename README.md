@@ -136,6 +136,7 @@ python -m album_similarity.representation --config configs/representation.yaml
 4. Run the experiments and make the plots
 ```
 python -m album_similarity.evaluation --config configs/evaluation.yaml
+python -m album_similarity.retrieval_experiments
 ```
 5. Start the app
 ```
