@@ -1,0 +1,13 @@
+metric,value
+tracks,22528
+albums,3397
+artists,4398
+observed_genres,148
+genre_vocabulary,163
+mean_tracks,6.631733882837798
+median_tracks,6.0
+min_tracks,3
+max_tracks,36
+mean_labels,1.8481012658227849
+multi_label_albums,1788
+partial_albums,1683
